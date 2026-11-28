@@ -1498,6 +1498,7 @@ dependencies = [
  "image",
  "objc",
  "rand 0.8.7",
+ "ring",
  "serde",
  "serde_json",
  "tauri",

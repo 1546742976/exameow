@@ -12,4 +12,4 @@ exameow call list_banks --json '{}'
 
 Use `tools/list` or `exameow tools` for the current catalog. Tool definitions and schemas live in `packages/mcp/src/catalog.rs`. Stateless tools run in Rust. Question bank and practice tools require a connected app window, joined through `/api/mcp/session`. When tutoring, call `next_question` explicitly after reviewing a submitted answer.
 
-AI tools use the app's local model configuration and `get_config` redacts the key. The bundled skill in [skills/exameow](skills/exameow/SKILL.md) documents the practice and generation workflows.
+AI tools use the app's AI model configuration and `get_config` redacts the key. The bundled skill in [skills/exameow](skills/exameow/SKILL.md) documents the practice and generation workflows.

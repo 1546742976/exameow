@@ -73,7 +73,7 @@ async function handleFileSelect(e: Event) {
 
   try {
     if (isDocument.value) {
-      if (!configStore.configured) throw new Error(zh.value ? '请先在 AI 设置中连接本机模型。' : 'Set up a local model in AI settings first.')
+      if (!configStore.configured) throw new Error(zh.value ? '请先在 AI 设置中连接 AI 模型。' : 'Set up an AI model in AI settings first.')
       const questions = await importDocument(file, configStore.getConfig(), request.signal, status => {
         if (!request.signal.aborted) progress.value = status
       })

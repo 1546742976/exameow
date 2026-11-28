@@ -3,6 +3,8 @@ import { useRouter } from 'vue-router'
 import { useI18nStore } from '@/stores/i18n'
 import { SUPPORTED_LOCALES } from '@/i18n/locales'
 import { useTheme, type Theme, type AccentColor } from '@/composables/useTheme'
+import LocalTransfer from '@/components/settings/LocalTransfer.vue'
+import { isTauri } from '@/utils/platform'
 import BaseSelect from '@/components/common/BaseSelect.vue'
 import {
   ArrowLeftIcon,
@@ -46,6 +48,7 @@ const accentOptions: {
       </button>
       <h1 class="text-display-sm">{{ i18n.t('settingsTitle') }}</h1>
     </div>
+    <LocalTransfer v-if="isTauri()" />
 
     <!-- Language -->
     <div class="card-filled p-5 mb-4">

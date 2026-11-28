@@ -50,23 +50,16 @@ impl AIClient {
         }
     }
 
-    pub fn is_local(&self) -> bool {
+    pub fn has_valid_endpoint(&self) -> bool {
         let Ok(url) = reqwest::Url::parse(&self.endpoint) else { return false; };
-        let loopback = match url.host() {
-            Some(_) => url.host_str().is_some_and(|host| {
-                host.trim_matches(['[', ']']).parse::<std::net::IpAddr>()
-                    .is_ok_and(|ip| ip.is_loopback())
-            }),
-            _ => false,
-        };
-        loopback && matches!(url.scheme(), "http" | "https")
+        matches!(url.scheme(), "http" | "https") && url.host().is_some()
             && url.username().is_empty() && url.password().is_none()
             && url.query().is_none() && url.fragment().is_none()
     }
 
-    fn local_client(&self) -> Result<&reqwest::Client, CoreError> {
-        if !self.is_local() {
-            return Err(CoreError::AI("Only local AI endpoints on loopback are allowed".into()));
+    fn http_client(&self) -> Result<&reqwest::Client, CoreError> {
+        if !self.has_valid_endpoint() {
+            return Err(CoreError::AI("Enter a valid HTTP or HTTPS AI base URL".into()));
         }
         self.client.as_ref().map_err(|e| CoreError::AI(e.to_string()))
     }
@@ -89,7 +82,7 @@ impl AIClient {
 
     pub async fn fetch_models(&self) -> Result<Vec<ModelInfo>, CoreError> {
         let url = format!("{}/models", self.endpoint);
-        let response = self.authenticate(self.local_client()?.get(&url))
+        let response = self.authenticate(self.http_client()?.get(&url))
             .timeout(std::time::Duration::from_secs(15))
             .send()
             .await?;
@@ -168,7 +161,7 @@ impl AIClient {
             .unwrap_or_else(ai_timeout_secs);
 
         let url = format!("{}/chat/completions", self.endpoint);
-        let response = self.authenticate(self.local_client()?.post(&url))
+        let response = self.authenticate(self.http_client()?.post(&url))
             .header(CONTENT_TYPE, "application/json")
             .json(&body)
             .timeout(std::time::Duration::from_secs(timeout))
@@ -249,7 +242,7 @@ impl AIClient {
         }
 
         let url = format!("{}/chat/completions", self.endpoint);
-        let client = self.local_client().map_err(|error| (error, false))?;
+        let client = self.http_client().map_err(|error| (error, false))?;
         let response = self.authenticate(client.post(&url))
             .header(CONTENT_TYPE, "application/json")
             .json(body)

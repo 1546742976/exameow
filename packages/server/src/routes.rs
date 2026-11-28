@@ -90,7 +90,7 @@ pub async fn get_models(
         let e = ai_endpoint();
         let k = ai_api_key();
         if e.is_empty() {
-            return Err((StatusCode::BAD_REQUEST, "Configure a local AI endpoint in settings or set AI_ENDPOINT".to_string()));
+            return Err((StatusCode::BAD_REQUEST, "Configure an AI endpoint in settings or set AI_ENDPOINT".to_string()));
         }
         (e, k)
     } else {
@@ -167,7 +167,7 @@ pub async fn generate_exam_handler(
     let (endpoint, api_key, model) = model_credentials(endpoint, api_key, model);
 
     if endpoint.is_empty() {
-        return Err((StatusCode::BAD_REQUEST, "Configure a local AI endpoint in settings or set AI_ENDPOINT".to_string()));
+        return Err((StatusCode::BAD_REQUEST, "Configure an AI endpoint in settings or set AI_ENDPOINT".to_string()));
     }
 
     let params: ExamParams = serde_json::from_str(&params_json)
@@ -313,7 +313,7 @@ pub async fn answer_handler(
     if endpoint.is_empty() {
         return Err((
             StatusCode::BAD_REQUEST,
-            "Configure a local AI endpoint in settings or set AI_ENDPOINT".to_string(),
+            "Configure an AI endpoint in settings or set AI_ENDPOINT".to_string(),
         ));
     }
 
@@ -355,7 +355,7 @@ pub async fn judge_handler(
     if endpoint.is_empty() {
         return Err((
             StatusCode::BAD_REQUEST,
-            "Configure a local AI endpoint in settings or set AI_ENDPOINT".to_string(),
+            "Configure an AI endpoint in settings or set AI_ENDPOINT".to_string(),
         ));
     }
 
@@ -405,7 +405,7 @@ pub async fn explain_handler(
     if endpoint.is_empty() {
         return Err((
             StatusCode::BAD_REQUEST,
-            "Configure a local AI endpoint in settings or set AI_ENDPOINT".to_string(),
+            "Configure an AI endpoint in settings or set AI_ENDPOINT".to_string(),
         ));
     }
 
@@ -459,7 +459,7 @@ pub async fn chat_handler(
     if endpoint.is_empty() {
         return Err((
             StatusCode::BAD_REQUEST,
-            "Configure a local AI endpoint in settings or set AI_ENDPOINT".to_string(),
+            "Configure an AI endpoint in settings or set AI_ENDPOINT".to_string(),
         ));
     }
 
@@ -494,7 +494,7 @@ pub async fn server_config_info_handler() -> Json<ServerConfigInfo> {
     let endpoint = ai_endpoint();
     let model = ai_model();
     Json(ServerConfigInfo {
-        has_env_ai: AIClient::new(&endpoint, "").is_local() && !model.is_empty(),
+        has_env_ai: AIClient::new(&endpoint, "").has_valid_endpoint() && !model.is_empty(),
         endpoint,
         model,
     })

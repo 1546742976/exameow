@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { useConfigStore } from '@/stores/config'
 
 import { useI18nStore } from '@/stores/i18n'
-import { isLocalEndpoint } from '@/utils/endpoint'
+import { isValidAIEndpoint } from '@/utils/endpoint'
 import { isTauri } from '@/utils/platform'
 import BaseCombobox from '@/components/common/BaseCombobox.vue'
 import BaseSelect from '@/components/common/BaseSelect.vue'
@@ -109,8 +109,12 @@ async function handleSave() {
       </div>
     </div>
 
-    <p v-if="showEndpointAndAuth && configStore.endpoint && !isLocalEndpoint(configStore.endpoint)" class="text-xs mb-4" role="alert" style="color: rgb(var(--md-error))">
-      {{ i18n.locale.startsWith('zh') ? '请填写本机模型服务地址，例如 http://127.0.0.1:11434/v1。' : 'Enter the address of a model running on this device, for example http://127.0.0.1:11434/v1.' }}
+    <p v-if="showEndpointAndAuth && configStore.endpoint && !isValidAIEndpoint(configStore.endpoint)" class="text-xs mb-4" role="alert" style="color: rgb(var(--md-error))">
+      {{ i18n.locale.startsWith('zh') ? '请输入有效的 HTTP 或 HTTPS 接口地址。' : 'Enter a valid HTTP or HTTPS AI base URL.' }}
+    </p>
+
+    <p v-if="showEndpointAndAuth" class="text-xs mb-4">
+      {{ i18n.locale.startsWith('zh') ? '支持本机、局域网和公网接口。使用公网接口时，AI 功能会把处理所需的内容发给你填写的服务。' : 'Local, LAN and public endpoints are supported. AI requests send the content needed for processing to the configured service.' }}
     </p>
 
     <!-- Authentication -->

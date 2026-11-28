@@ -2,15 +2,15 @@
 
 [简体中文](README_zh.md) · [English](README.md)
 
-Exameow runs question banks, practice sessions, mock exams and wrong-answer tracking locally. A local AI model adds exam generation, document question extraction, grading and explanations. Practice and spreadsheet import work offline without a model.
+Exameow runs question banks, practice sessions, mock exams and wrong-answer tracking locally. An OpenAI-compatible AI model adds exam generation, document question extraction, grading and explanations. Practice and spreadsheet import work offline without a model.
 
 ### Import existing questions
 
-Open **Practice → Import question bank**. Import CSV, XLS, XLSX, Word 97–2003 (.doc), modern Word (.docx), or PDF. Scanned PDF pages use on-device OCR. Word and PDF imports require a local model. Review the questions, fill in or skip missing answers, and confirm to save the bank. Exports are saved as local files.
+Open **Practice → Import question bank**. Import CSV, XLS, XLSX, Word 97–2003 (.doc), modern Word (.docx), or PDF. Scanned PDF pages use on-device OCR. Word and PDF imports require an AI model. Review the questions, fill in or skip missing answers, and confirm to save the bank. Exports are saved as local files.
 
-### Local model
+### AI model
 
-Start an OpenAI-compatible model server on the same device. In AI settings, enter its address (for example, `http://127.0.0.1:11434/v1`) and model name. Leave the key empty if the server needs none. On a phone, the model server must run on the phone itself. The app connects only to loopback addresses.
+Enter any OpenAI-compatible HTTP or HTTPS base URL and the model name in AI settings. Leave the key empty if the service needs none. AI requests send the content they process to the configured service.
 
 ### Build and run locally
 
@@ -18,7 +18,13 @@ Start an OpenAI-compatible model server on the same device. In AI settings, ente
 - Use `pnpm tauri dev` for desktop development. Run `pnpm build:cli` before using `pnpm tauri build --config src-tauri/tauri.desktop.conf.json` to package locally.
 - For local web development, run `cargo run -p exameow-server` and `pnpm dev`, then open `http://localhost:5273`.
 - On Linux, build the frontend and run `docker compose up --build`. Docker uses host networking so the app can reach the same machine's model. Open `http://127.0.0.1:3434`.
-- Set `AI_ENDPOINT`, `AI_MODEL`, and optional `AI_API_KEY` for the local web server and Docker. See [MCP.md](MCP.md) for local CLI and MCP access.
+- Set `AI_ENDPOINT`, `AI_MODEL`, and optional `AI_API_KEY` for the web server and Docker. See [MCP.md](MCP.md) for local CLI and MCP access.
+
+## Transfer between Windows and Android
+
+Connect both devices to the same Wi-Fi. Open **Mine → System Settings → 同一 Wi-Fi 互传**. Start receiving on the destination, enter its one-time code on the sender, and confirm sending. Review and confirm the import on the destination. The code expires after three minutes. If prompted, allow Exameow on private networks in Windows Firewall.
+
+Transfers include banks, question images, practice progress and wrong answers. For matching question IDs, the local question is kept and progress uses the latest timestamp. Overlapping daily totals use the larger counters per question type. The transfer limit is 32 MiB.
 
 ## Disclaimer
 

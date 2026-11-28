@@ -4,25 +4,23 @@ use std::net::TcpListener;
 use std::time::Duration;
 
 #[test]
-fn accepts_only_loopback_endpoints() {
+fn accepts_http_and_https_endpoints() {
     for endpoint in [
         "http://localhost:11434/v1/",
         "http://127.0.0.1:8080/v1/chat/completions",
         "http://[::1]:8080/v1",
-    ] {
-        assert!(AIClient::new(endpoint, "").is_local(), "{endpoint}");
-    }
-    for endpoint in [
         "https://example.com/v1",
         "http://192.168.1.10:8080/v1",
-        "http://0.0.0.0:8080/v1",
-        "http://localhost.example.com/v1",
+    ] {
+        assert!(AIClient::new(endpoint, "").has_valid_endpoint(), "{endpoint}");
+    }
+    for endpoint in [
         "http://localhost@example.com/v1",
         "http://user@127.0.0.1/v1",
         "http://127.0.0.1/v1?destination=example.com",
         "file:///tmp/model",
     ] {
-        assert!(!AIClient::new(endpoint, "").is_local(), "{endpoint}");
+        assert!(!AIClient::new(endpoint, "").has_valid_endpoint(), "{endpoint}");
     }
 }
 

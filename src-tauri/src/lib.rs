@@ -19,6 +19,7 @@ mod ai_requests;
 mod cli;
 mod mcp_host;
 mod skills;
+mod transfer;
 use ai_requests::AiRequestRegistry;
 use mcp_host::{McpHost, McpInfoDto};
 #[cfg(target_os = "macos")]
@@ -860,6 +861,7 @@ pub fn run() {
         .plugin(tauri_plugin_screenrecord::init());
     builder
         .manage(AiRequestRegistry::new())
+        .manage(transfer::TransferReceiver::default())
         .setup(|app| {
             // Android/iOS app processes have no HOME/TMPDIR (issue #12), so core
             // cannot derive a config directory from the environment. Hand it the
@@ -917,6 +919,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             greet,
+            transfer::transfer_listen,
+            transfer::transfer_poll,
+            transfer::transfer_cancel,
+            transfer::transfer_send,
             get_models,
             generate_exam,
             import_document_questions,

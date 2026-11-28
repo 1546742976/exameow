@@ -60,17 +60,17 @@ pub fn catalog() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "get_config",
-            description: "Read the current local AI configuration (endpoint, model, whether an API key is stored). The API key itself is never returned.",
+            description: "Read the current AI configuration (endpoint, model, whether an API key is stored). The API key itself is never returned.",
             input_schema: object(json!({}), &[]),
             read_only: true,
             destructive: false,
         },
         ToolDef {
             name: "set_config",
-            description: "Save the local AI configuration used by the app (and by these tools). Only the fields you pass are changed.",
+            description: "Save the AI configuration used by the app (and by these tools). Only the fields you pass are changed.",
             input_schema: object(
                 json!({
-                    "endpoint": { "type": "string", "description": "Local OpenAI-compatible base URL, e.g. http://127.0.0.1:11434/v1" },
+                    "endpoint": { "type": "string", "description": "OpenAI-compatible base URL, e.g. http://127.0.0.1:11434/v1" },
                     "api_key": { "type": "string" },
                     "model": { "type": "string" },
                     "max_tokens": { "type": "integer" },
@@ -84,7 +84,7 @@ pub fn catalog() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "list_models",
-            description: "List model ids exposed by the configured local OpenAI-compatible endpoint.",
+            description: "List model ids exposed by the configured OpenAI-compatible endpoint.",
             input_schema: object(
                 json!({
                     "endpoint": { "type": "string" },

@@ -27,3 +27,6 @@ release.keystore
 skills-lock.json
 scripts/cf-seo/
 .workbuddy-ai/
+
+# Locally generated installers
+/artifacts/installers/

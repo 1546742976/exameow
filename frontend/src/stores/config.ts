@@ -5,7 +5,7 @@ import { api } from '@/api'
 import { isTauri } from '@/utils/platform'
 import type { ServerConfigInfo } from '@/api/http'
 
-import { isLocalEndpoint, normalizeEndpoint, withV1Suffix } from '@/utils/endpoint'
+import { isValidAIEndpoint, normalizeEndpoint, withV1Suffix } from '@/utils/endpoint'
 
 export type AIProvider = 'custom' | 'server'
 
@@ -27,7 +27,7 @@ export const useConfigStore = defineStore('config', () => {
   const serverInfo = ref<ServerConfigInfo | null>(null)
   const configured = computed(() => aiProvider.value === 'server'
     ? Boolean(serverInfo.value?.has_env_ai)
-    : isLocalEndpoint(endpoint.value) && Boolean(model.value.trim()))
+    : isValidAIEndpoint(endpoint.value) && Boolean(model.value.trim()))
 
   async function loadSaved() {
     const saved = await api.loadConfig()
@@ -68,7 +68,7 @@ export const useConfigStore = defineStore('config', () => {
         return
       }
       endpoint.value = normalizeEndpoint(endpoint.value)
-      if (!isLocalEndpoint(endpoint.value)) throw new Error('AI endpoint must use a loopback address such as http://127.0.0.1:11434/v1')
+      if (!isValidAIEndpoint(endpoint.value)) throw new Error('Enter a valid HTTP or HTTPS AI base URL')
       try {
         models.value = await api.getModels({ endpoint: endpoint.value, api_key: apiKey.value, model: '' })
       } catch (firstError) {
@@ -90,7 +90,7 @@ export const useConfigStore = defineStore('config', () => {
       return
     }
     endpoint.value = normalizeEndpoint(endpoint.value)
-    if (!isLocalEndpoint(endpoint.value)) throw new Error('AI endpoint must use a loopback address such as http://127.0.0.1:11434/v1')
+    if (!isValidAIEndpoint(endpoint.value)) throw new Error('Enter a valid HTTP or HTTPS AI base URL')
     await api.saveConfig(buildConfig())
   }
 

@@ -33,7 +33,7 @@ impl AiConfigSource for ServerConfigSource {
         let endpoint = std::env::var("AI_ENDPOINT").unwrap_or_default();
         let api_key = std::env::var("AI_API_KEY").unwrap_or_default();
         let model = std::env::var("AI_MODEL").unwrap_or_default();
-        if !AIClient::new(&endpoint, &api_key).is_local() || model.trim().is_empty() {
+        if !AIClient::new(&endpoint, &api_key).has_valid_endpoint() || model.trim().is_empty() {
             return None;
         }
         Some(AIConfigData {

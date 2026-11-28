@@ -20,7 +20,7 @@ pub async fn extract_document_questions(
     model: &str,
 ) -> Result<Vec<Question>, CoreError> {
     if model.trim().is_empty() || text.trim().is_empty() {
-        return Err(CoreError::Exam("Document text and a local model are required".into()));
+        return Err(CoreError::Exam("Document text and a model are required".into()));
     }
     let response = client.chat(SYSTEM_PROMPT, text, model).await?;
     let questions = decode_questions(&response)?;

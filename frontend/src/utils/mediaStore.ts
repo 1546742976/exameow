@@ -233,3 +233,17 @@ export async function pruneUnreferenced(referenced: Iterable<string>): Promise<n
 export function isMediaAvailable(): boolean {
   return typeof indexedDB !== 'undefined'
 }
+
+export async function restoreTransferImage(image: { id: string; mime: string; width: number; height: number; bytes: string }) {
+  if ((image.mime !== 'image/jpeg' && image.mime !== 'image/png')
+    || !Number.isInteger(image.width) || !Number.isInteger(image.height)
+    || image.width < 1 || image.height < 1 || image.width > MAX_IMAGE_DIMENSION || image.height > MAX_IMAGE_DIMENSION) {
+    throw new Error('题目图片格式无效')
+  }
+  const data = Uint8Array.from(atob(image.bytes), char => char.charCodeAt(0))
+  const blob = new Blob([data], { type: image.mime })
+  if (blob.size > MAX_IMAGE_BYTES || await contentId(blob) !== image.id) throw new Error('题目图片校验失败')
+  if (!(await getRecord(image.id))) {
+    await putRecord({ id: image.id, mime: image.mime, width: image.width, height: image.height, blob, size: blob.size, createdAt: Date.now() })
+  }
+}
