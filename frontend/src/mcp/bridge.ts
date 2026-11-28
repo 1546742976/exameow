@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import type { McpInfo } from '@exameow/shared'
-import { isCloudflare, isTauri } from '@/utils/platform'
+import { isTauri } from '@/utils/platform'
 import { dispatchMcpTool } from './registry'
 import type { McpServerFrame } from './protocol'
 
@@ -15,15 +15,12 @@ let heartbeatTimer: number | undefined
 let listening = false
 
 function toWebSocketUrl(url: string): string {
-  if (url.startsWith('ws://') || url.startsWith('wss://')) return url
-  if (url.startsWith('https://')) return `wss://${url.slice('https://'.length)}`
-  if (url.startsWith('http://')) return `ws://${url.slice('http://'.length)}`
+  if (isTauri()) return url
   const scheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   return `${scheme}//${window.location.host}${url.startsWith('/') ? url : `/${url}`}`
 }
 
 async function resolveInfo(): Promise<McpInfo | null> {
-  if (isCloudflare()) return null
   if (isTauri()) {
     try {
       const { invoke } = await import('@tauri-apps/api/core')

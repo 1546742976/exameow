@@ -7,14 +7,12 @@ import { useWrongQuestionsStore } from '@/stores/wrongQuestions'
 import { useConfigStore } from '@/stores/config'
 import { useLearnStore } from '@/stores/learn'
 import { api } from '@/api'
-import { isCloudflare } from '@/utils/platform'
 import { getResumedPracticeSettings, matchPracticeFilter, reconcileMockConfig, reconcileMockTypeCounts } from '@/utils/practiceFilter'
-import { buildSearchQuery, searchWithCache } from '@/utils/webSearch'
-import type { JudgeResult, ExplainResult, WebSearchResult } from '@exameow/shared'
+import type { JudgeResult, ExplainResult } from '@exameow/shared'
 import { useSwipeNavigation } from '@/composables/useSwipeNavigation'
 import type { PracticeMode, MockExamConfig, WrongSort, PracticeFilter, QuestionType } from '@exameow/shared'
 import type { LocaleMessages } from '@/i18n/locales'
-import type { PracticeDifficulty, PracticeFilterComparison } from '@/utils/practiceFilter'
+import type { PracticeFilterComparison } from '@/utils/practiceFilter'
 import BankListCard from '@/components/practice/BankListCard.vue'
 import FilterBar from '@/components/practice/FilterBar.vue'
 import ImportDialog from '@/components/practice/ImportDialog.vue'
@@ -346,13 +344,6 @@ function selectBank(id: string) {
   viewState.value = 'settings'
 }
 
-function handleModeSelect(mode: PracticeMode) {
-  selectedMode.value = mode
-  if (mode === 'wrong') {
-    showWrongSortDialog.value = true
-  }
-}
-
 function startSettingsPractice() {
   if (!selectedMode.value) return
   if (selectedMode.value === 'wrong') {
@@ -528,38 +519,16 @@ async function handleAiExplain() {
   const optionsText = q.options.length
     ? '\n' + q.options.map((o, i) => `${String.fromCharCode(65 + i)}. ${o}`).join('\n')
     : ''
-  let searchResults: WebSearchResult[] = []
-  const searchConfig = configStore.getSearchConfig()
-  if (searchConfig) {
-    try {
-      searchResults = await searchWithCache(searchConfig, buildSearchQuery(q), controller.signal)
-    } catch (e: any) {
-      if (e?.name === 'AbortError') {
-        if (explainAbort === controller) {
-          aiExplaining.value = false
-          explainAbort = null
-        }
-        return
-      }
-      console.warn('[explain] web search failed, falling back to model knowledge', e)
-    }
-  }
   const params = {
     stem: q.stem + optionsText,
     reference_answer: q.answer,
     analysis: q.analysis || undefined,
-    search_results: searchResults,
   }
 
   try {
     const config = configStore.getConfig()
     let result: ExplainResult
-    if (isCloudflare() && configStore.aiProvider === 'custom') {
-      const { explainViaCustomAI } = await import('@/utils/answerClient')
-      result = await explainViaCustomAI(params, language, config, controller.signal)
-    } else {
-      result = await api.explainQuestion(params, language, config, controller.signal)
-    }
+    result = await api.explainQuestion(params, language, config, controller.signal)
     if (practiceStore.session?.currentIndex !== qIndex) return
     practiceStore.saveAiAnalysis(q.id, result.explanation)
   } catch (e: any) {
@@ -645,12 +614,7 @@ async function handleAiJudge() {
   try {
     const config = configStore.getConfig()
     let result: JudgeResult
-    if (isCloudflare() && configStore.aiProvider === 'custom') {
-      const { judgeViaCustomAI } = await import('@/utils/answerClient')
-      result = await judgeViaCustomAI(params, language, config, judgeAbort.signal)
-    } else {
-      result = await api.judgeAnswer(params, language, config, judgeAbort.signal)
-    }
+    result = await api.judgeAnswer(params, language, config, judgeAbort.signal)
     if (practiceStore.session?.currentIndex !== qIndex) return
     aiFeedback.value = result.feedback
     applyGrade(result.correct)

@@ -1,8 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { resolveAIOptions, type AIConfig, type ChatMessage, type Question } from '@exameow/shared'
+import { type AIConfig, type ChatMessage, type Question } from '@exameow/shared'
 import { api } from '@/api'
-import { isCloudflare } from '@/utils/platform'
 import { useConfigStore } from '@/stores/config'
 import { useI18nStore, type Locale } from '@/stores/i18n'
 import {
@@ -10,15 +9,13 @@ import {
   formatQuestionForDisplay,
   formatUserAnswerForDisplay,
 } from '@/utils/learnPrompt'
-import { buildSearchQuery, formatSearchContext, searchWithCache } from '@/utils/webSearch'
-import { runToolLoop } from '@/utils/toolLoop'
 import {
   clearLearnConversation,
   learnCacheKey,
   loadLearnConversation,
   saveLearnConversation,
 } from '@/utils/learnCache'
-import type { ChatStreamHandlers, ChatToolEvent } from '@/utils/chatStream'
+import type { ChatStreamHandlers } from '@/utils/chatStream'
 
 export type LearnEntry = 'explain' | 'answer'
 
@@ -79,15 +76,6 @@ export const useLearnStore = defineStore('learn', () => {
   const awaitingAnswer = ref(false)
   const error = ref<string | null>(null)
 
-  // Composer toggles kept for the app session. Search follows the saved config
-  // until the user flips it, so an already-configured setup keeps working.
-  const searchToggle = ref<boolean | null>(null)
-  const webSearchEnabled = computed({
-    get: () => searchToggle.value ?? configStore.searchConfigured,
-    set: (value: boolean) => {
-      searchToggle.value = value
-    },
-  })
   const deepThinkingEnabled = ref(false)
 
   let abortController: AbortController | null = null
@@ -103,7 +91,7 @@ export const useLearnStore = defineStore('learn', () => {
     return LANGUAGE_NAMES[useI18nStore().locale] ?? 'English'
   }
 
-  function buildApiMessages(searchContext?: string): ChatMessage[] {
+  function buildApiMessages(): ChatMessage[] {
     const question = currentQuestion.value
     if (!question) return []
     const history: ChatMessage[] = messages.value
@@ -114,8 +102,7 @@ export const useLearnStore = defineStore('learn', () => {
           m.content.trim().length > 0,
       )
       .map((m) => ({ role: m.role, content: m.content }))
-    let system = buildTutorSystemPrompt(question, languageName())
-    if (searchContext) system += `\n\n${searchContext}`
+    const system = buildTutorSystemPrompt(question, languageName())
     return [{ role: 'system', content: system }, ...history]
   }
 
@@ -260,15 +247,6 @@ export const useLearnStore = defineStore('learn', () => {
     await streamAssistant()
   }
 
-  function lastVisibleUserText(): string | undefined {
-    for (let i = messages.value.length - 1; i >= 0; i--) {
-      const message = messages.value[i]
-      if (!message || message.role !== 'user' || message.hidden || message.kind === 'search') continue
-      const text = message.content.trim()
-      if (text) return text
-    }
-    return undefined
-  }
 
   /** Deep thinking overrides the saved reasoning effort for this message only. */
   function requestConfig(): AIConfig {
@@ -295,90 +273,17 @@ export const useLearnStore = defineStore('learn', () => {
       }
     }
 
-    let searchContext = ''
-    const searchConfig = webSearchEnabled.value ? configStore.getSearchConfig() : null
-    if (searchConfig) {
-      const searchMessage: LearnMessage = {
-        id: nextId(),
-        role: 'assistant',
-        kind: 'search',
-        content: '',
-        searchStatus: 'searching',
-      }
-      messages.value.push(searchMessage)
-      const liveMessage = messages.value[messages.value.length - 1]!
-      try {
-        const query = buildSearchQuery(question, lastVisibleUserText())
-        const results = await searchWithCache(searchConfig, query, signal)
-        liveMessage.searchStatus = 'done'
-        liveMessage.searchCount = results.length
-        liveMessage.content = query
-        searchContext = formatSearchContext(results)
-      } catch (e) {
-        if ((e as { name?: string })?.name === 'AbortError') {
-          messages.value = messages.value.filter((m) => m.id !== liveMessage.id)
-          finish()
-          return
-        }
-        liveMessage.searchStatus = 'error'
-        liveMessage.content = ''
-      }
-    }
-
     if (signal.aborted) {
       finish()
       return
     }
 
     // Build the payload BEFORE appending the empty assistant placeholder.
-    const apiMessages = buildApiMessages(searchContext)
-    const toolOptions = webSearchEnabled.value ? configStore.getToolOptions() : null
-    const toolSettings = configStore.getSearchSettings()
+    const apiMessages = buildApiMessages()
     const assistantId = nextId()
     messages.value.push({ id: assistantId, role: 'assistant', content: '', streaming: true })
     // Read the element back through the reactive array so mutations are tracked.
     const assistant = messages.value[messages.value.length - 1]!
-
-    const handleTool = (event: ChatToolEvent) => {
-      const existing = messages.value.find(
-        (message) => message.kind === 'tool' && message.toolId === event.id,
-      )
-      if (event.phase === 'start') {
-        const chip: LearnMessage = {
-          id: nextId(),
-          role: 'assistant',
-          kind: 'tool',
-          content: event.detail || event.name || 'tool',
-          toolId: event.id,
-          toolName: event.name,
-          toolStatus: 'running',
-          toolDetail: event.detail,
-        }
-        const index = messages.value.findIndex((message) => message.id === assistantId)
-        if (index >= 0) messages.value.splice(index, 0, chip)
-        else messages.value.push(chip)
-        return
-      }
-      if (existing) {
-        existing.toolStatus = event.ok === false ? 'error' : 'done'
-        existing.toolCount = event.count
-        return
-      }
-      if (event.name === 'fallback') {
-        const chip: LearnMessage = {
-          id: nextId(),
-          role: 'assistant',
-          kind: 'tool',
-          content: 'fallback',
-          toolId: event.id,
-          toolName: 'fallback',
-          toolStatus: 'error',
-        }
-        const index = messages.value.findIndex((message) => message.id === assistantId)
-        if (index >= 0) messages.value.splice(index, 0, chip)
-        else messages.value.push(chip)
-      }
-    }
 
     const handlers: ChatStreamHandlers = {
       onDelta: (text) => {
@@ -398,30 +303,11 @@ export const useLearnStore = defineStore('learn', () => {
         error.value = e instanceof Error ? e.message : String(e)
         if (abortController === controller) persistConversation()
       },
-      onTool: handleTool,
     }
 
     try {
       const config = requestConfig()
-      if (isCloudflare() && configStore.aiProvider === 'custom') {
-        const options = resolveAIOptions(config)
-        if (toolOptions) {
-          await runToolLoop({
-            messages: apiMessages,
-            config,
-            options,
-            searchConfig: toolSettings,
-            toolOptions,
-            handlers,
-            signal,
-          })
-        } else {
-          const { chatStreamDirect } = await import('@/utils/chatRequest')
-          await chatStreamDirect(apiMessages, config, options, handlers, signal)
-        }
-      } else {
-        await api.chatStream(apiMessages, config, handlers, signal, toolOptions)
-      }
+      await api.chatStream(apiMessages, config, handlers, signal)
     } catch (e) {
       if ((e as { name?: string })?.name !== 'AbortError') {
         assistant.streaming = false
@@ -443,7 +329,6 @@ export const useLearnStore = defineStore('learn', () => {
     streaming,
     awaitingAnswer,
     error,
-    webSearchEnabled,
     deepThinkingEnabled,
     currentQuestion,
     total,

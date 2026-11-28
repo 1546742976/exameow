@@ -1,29 +1,17 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
-import type { AIConfig, AIRequestOptions, AnswerResult, ChatMessage, ChatToolOptions, ExamParams, ExplainParams, ExplainResult, FetchResponse, JudgeParams, JudgeResult, ModelInfo, Question, SearchConfig, WebSearchResponse } from '@exameow/shared'
+import type { AIConfig, AIRequestOptions, AnswerResult, ChatMessage, ExamParams, ExplainParams, ExplainResult, JudgeParams, JudgeResult, ModelInfo, Question } from '@exameow/shared'
 import type { ChatStreamHandlers } from '@/utils/chatStream'
-import { fetchApiKeyOf, searchApiKeyOf } from '@/utils/searchConfig'
 
 interface TauriChatEvent {
   type?: string
   text?: string
   message?: string
-  id?: string
-  phase?: string
-  name?: string
-  detail?: string
-  ok?: boolean
-  count?: number
 }
 
 export interface GenerateResult {
   questions: Question[]
 }
 
-export interface OtaStatus {
-  status: string
-  version: string | null
-  error: string | null
-}
 
 async function invokeAI<T>(
   command: string,
@@ -49,6 +37,13 @@ async function invokeAI<T>(
 }
 
 export const tauriApi = {
+  async importDocumentQuestions(text: string, config: AIConfig, signal: AbortSignal): Promise<Question[]> {
+    const result = await invokeAI<GenerateResult>('import_document_questions', {
+      text, endpoint: config.endpoint, apiKey: config.api_key, model: config.model,
+    }, signal)
+    return result.questions
+  },
+
   async parseFileText(filePath: string): Promise<string> {
     return invoke<string>('parse_file_text', { filePath })
   },
@@ -119,25 +114,10 @@ export const tauriApi = {
     return invoke<string>('save_to_cache', { filename, contentBase64 })
   },
 
-  async otaCheck(): Promise<OtaStatus> {
-    return invoke<OtaStatus>('ota_check')
-  },
 
-  async otaDownload(): Promise<OtaStatus> {
-    return invoke<OtaStatus>('ota_download')
-  },
 
-  async otaNotifyReady(): Promise<void> {
-    return invoke<void>('ota_notify_ready')
-  },
 
-  async otaCurrent(): Promise<OtaStatus> {
-    return invoke<OtaStatus>('ota_current')
-  },
 
-  async otaReset(): Promise<void> {
-    return invoke<void>('ota_reset')
-  },
 
   async saveToDownloads(filename: string, contentBase64: string): Promise<string> {
     return invoke<string>('save_to_downloads', { filename, contentBase64 })
@@ -205,40 +185,6 @@ export const tauriApi = {
         apiKey,
         model,
         options,
-        searchResults: params.search_results ?? [],
-      },
-      signal,
-    )
-  },
-
-  async webSearch(config: SearchConfig, query: string, signal?: AbortSignal): Promise<WebSearchResponse> {
-    return invokeAI<WebSearchResponse>(
-      'web_search',
-      {
-        provider: config.provider,
-        apiKey: searchApiKeyOf(config),
-        query,
-        maxResults: config.max_results,
-      },
-      signal,
-    )
-  },
-
-  async fetchPages(
-    config: SearchConfig,
-    urls: string[],
-    mode: 'extract' | 'crawl',
-    signal?: AbortSignal,
-  ): Promise<FetchResponse> {
-    return invokeAI<FetchResponse>(
-      'fetch_pages',
-      {
-        provider: config.fetch_provider,
-        apiKey: fetchApiKeyOf(config),
-        urls,
-        mode,
-        maxChars: config.max_content_chars,
-        limit: config.crawl_limit,
       },
       signal,
     )
@@ -252,7 +198,6 @@ export const tauriApi = {
     options: AIRequestOptions | undefined,
     handlers: ChatStreamHandlers,
     signal?: AbortSignal,
-    toolOptions?: ChatToolOptions | null,
   ): Promise<void> {
     if (signal?.aborted) return
     const requestId = crypto.randomUUID()
@@ -262,15 +207,6 @@ export const tauriApi = {
       if (signal?.aborted) return
       if (event?.type === 'delta' && typeof event.text === 'string') {
         handlers.onDelta(event.text)
-      } else if (event?.type === 'tool') {
-        handlers.onTool?.({
-          id: typeof event.id === 'string' ? event.id : '',
-          phase: event.phase === 'start' ? 'start' : 'end',
-          name: typeof event.name === 'string' ? event.name : '',
-          detail: typeof event.detail === 'string' ? event.detail : undefined,
-          ok: typeof event.ok === 'boolean' ? event.ok : undefined,
-          count: typeof event.count === 'number' ? event.count : undefined,
-        })
       } else if (event?.type === 'error') {
         settled = true
         if (event.message === 'Cancelled') return
@@ -292,8 +228,6 @@ export const tauriApi = {
         apiKey,
         model,
         options,
-        tools: toolOptions?.names ?? [],
-        toolConfig: toolOptions?.config ?? null,
         requestId,
       })
     } catch (error) {
@@ -317,7 +251,6 @@ export const tauriApi = {
         extra_prompt: config.extra_prompt,
         retries: config.retries,
         timeout_seconds: config.timeout_seconds,
-        search: config.search,
       },
     })
   },

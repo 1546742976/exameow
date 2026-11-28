@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useI18nStore } from '@/stores/i18n'
-import { usePracticeStore } from '@/stores/practice'
 import { TableCellsIcon } from '@heroicons/vue/24/outline'
 
 defineProps<{

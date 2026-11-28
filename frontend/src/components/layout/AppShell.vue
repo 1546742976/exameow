@@ -5,8 +5,6 @@ import { useI18nStore } from '@/stores/i18n'
 import { useTheme } from '@/composables/useTheme'
 import { isTauri, isMacOS, isWindows, isLinux } from '@/utils/platform'
 import TitleBar from './TitleBar.vue'
-import CookieBanner from './CookieBanner.vue'
-import UpdateDialog from './UpdateDialog.vue'
 import LanguageDialog from './LanguageDialog.vue'
 import {
   SparklesIcon,
@@ -229,8 +227,6 @@ const headerStyle = {
         </div>
       </div>
     </nav>
-    <CookieBanner />
-    <UpdateDialog />
     <LanguageDialog v-if="showLanguageDialog" @close="showLanguageDialog = false" />
   </div>
 </template>

@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onBeforeUnmount } from 'vue'
 import { useI18nStore } from '@/stores/i18n'
 import { usePracticeStore } from '@/stores/practice'
 import { groupChapters } from '@/utils/chapters'
+import { useConfigStore } from '@/stores/config'
+import { hasDocumentAnswer, importDocument } from '@/utils/documentImport'
+import MarkdownText from '@/components/common/MarkdownText.vue'
 import ColumnMapper from '@/components/practice/ColumnMapper.vue'
 import type { ColumnMapping } from '@/utils/importParser'
 import {
@@ -17,26 +20,19 @@ const emit = defineEmits<{
 
 const i18n = useI18nStore()
 const practiceStore = usePracticeStore()
+const configStore = useConfigStore()
+const isDocument = ref(false)
+const progress = ref('')
+const zh = computed(() => i18n.locale.startsWith('zh'))
+let controller: AbortController | null = null
+const readyCount = computed(() => practiceStore.importPreview?.filter(hasDocumentAnswer).length ?? 0)
+onBeforeUnmount(removeFile)
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const selectedFile = ref<File | null>(null)
 const parsing = ref(false)
 const parseError = ref('')
 const chapterGroups = computed(() => groupChapters(practiceStore.importPreview ?? []))
-
-const previewHeaders = computed(() => {
-  const qs = practiceStore.importPreview
-  if (!qs || qs.length === 0) return null
-  const first = qs[0]
-  const headers: string[] = []
-  if (first) {
-    headers.push(i18n.t('practiceImportColStem'))
-    if (first.options.length > 0) headers.push(i18n.t('tableOptions'))
-    headers.push(i18n.t('practiceImportColAnswer'))
-    if (first.analysis) headers.push(i18n.t('practiceImportColAnalysis'))
-  }
-  return headers
-})
 
 const previewData = computed(() => {
   const qs = practiceStore.importPreview
@@ -52,9 +48,7 @@ const previewData = computed(() => {
     return {
       type: typeLabels[q.type] ?? q.type,
       stem: q.stem.length > 40 ? q.stem.slice(0, 40) + '...' : q.stem,
-      options: q.options.join(' / '),
       answer: q.answer.length > 20 ? q.answer.slice(0, 20) + '...' : q.answer,
-      analysis: q.analysis.length > 20 ? q.analysis.slice(0, 20) + '...' : q.analysis,
     }
   })
 })
@@ -63,33 +57,57 @@ async function handleFileSelect(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
-  parseError.value = ''
+  removeFile()
 
   const ext = file.name.split('.').pop()?.toLowerCase()
-  if (ext !== 'csv' && ext !== 'xlsx' && ext !== 'xls') {
+  isDocument.value = ext === 'doc' || ext === 'docx' || ext === 'pdf'
+  if (!isDocument.value && ext !== 'csv' && ext !== 'xlsx' && ext !== 'xls') {
     parseError.value = 'Unsupported file type'
     return
   }
 
   selectedFile.value = file
   parsing.value = true
+  const request = new AbortController()
+  controller = request
 
   try {
+    if (isDocument.value) {
+      if (!configStore.configured) throw new Error(zh.value ? '请先在 AI 设置中连接本机模型。' : 'Set up a local model in AI settings first.')
+      const questions = await importDocument(file, configStore.getConfig(), request.signal, status => {
+        if (!request.signal.aborted) progress.value = status
+      })
+      request.signal.throwIfAborted()
+      practiceStore.previewDocumentImport(questions, file.name)
+      return
+    }
     const buffer = await file.arrayBuffer()
     if (ext === 'csv') {
       const text = new TextDecoder().decode(buffer)
+      request.signal.throwIfAborted()
       await practiceStore.importCSV(text, file.name)
     } else {
-      await practiceStore.importExcelFile(buffer, file.name)
+      request.signal.throwIfAborted()
+      await practiceStore.importExcelFile(buffer, file.name, request.signal)
     }
-  } catch {
-    parseError.value = i18n.t('practiceImportFail')
+  } catch (error) {
+    if (!request.signal.aborted) {
+      parseError.value = isDocument.value ? (error instanceof Error ? error.message : String(error)) : i18n.t('practiceImportFail')
+      selectedFile.value = null
+    }
   } finally {
-    parsing.value = false
+    if (controller === request) {
+      controller = null
+      parsing.value = false
+    }
   }
 }
 
 function removeFile() {
+  controller?.abort()
+  controller = null
+  parsing.value = false
+  progress.value = ''
   selectedFile.value = null
   parseError.value = ''
   practiceStore.cancelImport()
@@ -101,8 +119,11 @@ function handleMappingApply(mapping: ColumnMapping) {
 }
 
 function handleConfirm() {
+  if (isDocument.value && practiceStore.importPreview) {
+    practiceStore.importPreview = practiceStore.importPreview.filter(hasDocumentAnswer)
+  }
   const count = practiceStore.importPreview?.length ?? 0
-  practiceStore.confirmImport()
+  if (!practiceStore.confirmImport()) return
   selectedFile.value = null
   if (fileInput.value) fileInput.value.value = ''
   emit('imported', count)
@@ -124,7 +145,7 @@ function handleConfirm() {
     <input
       ref="fileInput"
       type="file"
-      accept=".csv,.xlsx,.xls"
+      accept=".csv,.xlsx,.xls,.doc,.docx,.pdf"
       class="hidden"
       @change="handleFileSelect"
     />
@@ -138,14 +159,14 @@ function handleConfirm() {
         {{ i18n.t('practiceChooseFile') }}
       </div>
       <div class="text-body-sm" :style="{ color: 'rgb(var(--md-on-surface-variant))' }">
-        {{ i18n.t('practiceFileHint') }}
+        CSV · XLS · XLSX · DOC · DOCX · PDF
       </div>
     </div>
 
     <div v-if="parsing" class="text-center py-4">
       <div class="progress-indeterminate mb-3" />
       <span class="text-body-sm" :style="{ color: 'rgb(var(--md-on-surface-variant))' }">
-        {{ i18n.t('practiceImportParsing') }}
+        {{ i18n.t('practiceImportParsing') }} {{ progress }}
       </span>
     </div>
 
@@ -166,6 +187,7 @@ function handleConfirm() {
       :style="{ borderColor: 'rgb(var(--md-error))', color: 'rgb(var(--md-error))' }"
     >
       {{ i18n.t('practiceImportFail') }}
+      <button class="btn-text" @click="removeFile">{{ i18n.t('practiceRemoveFile') }}</button>
     </div>
 
     <p class="text-body-sm" :style="{ color: 'rgb(var(--md-on-surface-variant))' }">{{ i18n.t('practiceChapterImportHint') }}</p>
@@ -202,7 +224,21 @@ function handleConfirm() {
         </span>
       </div>
 
-      <div class="overflow-x-auto rounded-xl" :style="{ border: '1px solid rgb(var(--md-outline-variant))' }">
+      <div v-if="isDocument" class="max-h-[45vh] overflow-auto space-y-3">
+        <p>{{ zh ? `${practiceStore.importPreview.length - readyCount} 道题待补。保存时跳过答案缺失或无效的题目。` : `${practiceStore.importPreview.length - readyCount} questions need answers. Saving skips missing or invalid answers.` }}</p>
+        <fieldset v-for="(question, index) in practiceStore.importPreview" :key="question.id" class="card-outlined p-3 space-y-2">
+          <legend>{{ index + 1 }} · {{ question.type }}<template v-if="question.chapter"> · {{ question.chapter }}</template></legend>
+          <MarkdownText :text="question.stem" />
+          <ol v-if="question.options.length" class="list-[upper-alpha] pl-6">
+            <li v-for="(option, optionIndex) in question.options" :key="optionIndex"><MarkdownText inline :text="option" /></li>
+          </ol>
+          <label class="block">{{ i18n.t('practiceImportColAnswer') }}
+            <input v-model="question.answer" class="input-field w-full" :aria-invalid="!hasDocumentAnswer(question)" />
+          </label>
+          <MarkdownText v-if="question.analysis" :text="question.analysis" />
+        </fieldset>
+      </div>
+      <div v-else class="overflow-x-auto rounded-xl" :style="{ border: '1px solid rgb(var(--md-outline-variant))' }">
         <table class="w-full text-sm">
           <thead :style="{ backgroundColor: 'rgb(var(--md-surface-container-low))' }">
             <tr>
@@ -235,7 +271,7 @@ function handleConfirm() {
         </table>
       </div>
 
-      <button class="btn-filled w-full" @click="handleConfirm">
+      <button class="btn-filled w-full" :disabled="isDocument && readyCount === 0" @click="handleConfirm">
         {{ i18n.t('practiceImportConfirm') }}
       </button>
     </template>

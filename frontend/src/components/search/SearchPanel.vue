@@ -5,10 +5,9 @@ import { useI18nStore } from '@/stores/i18n'
 import { usePracticeStore } from '@/stores/practice'
 import { useConfigStore } from '@/stores/config'
 import { api } from '@/api'
-import { isCloudflare } from '@/utils/platform'
-import { searchQuestions, type MatchScope, type SearchHit } from '@/utils/questionSearch'
-import { useSearchSettings, getSearchSettings } from '@/composables/useSearchSettings'
-import type { AnswerResult, QuestionType } from '@exameow/shared'
+import { searchQuestions, type SearchHit } from '@/utils/questionSearch'
+import { useSearchSettings } from '@/composables/useSearchSettings'
+import type { AnswerResult } from '@exameow/shared'
 import {
   MagnifyingGlassIcon,
   AdjustmentsHorizontalIcon,
@@ -25,7 +24,6 @@ const i18n = useI18nStore()
 const practiceStore = usePracticeStore()
 const configStore = useConfigStore()
 
-const ALL_TYPES = ['single_choice', 'multi_choice', 'true_false', 'fill_blank', 'short_answer'] as QuestionType[]
 
 const { selectedBankIds, scope, selectedTypes } = useSearchSettings()
 const showSettings = ref(false)
@@ -97,12 +95,7 @@ async function askAI() {
   const language = i18n.locale === 'zh' ? 'Chinese' : 'English'
   try {
     const config = configStore.getConfig()
-    if (isCloudflare() && configStore.aiProvider === 'custom') {
-      const { answerViaCustomAI } = await import('@/utils/answerClient')
-      aiResult.value = await answerViaCustomAI(q, language, config, abortController.signal)
-    } else {
-      aiResult.value = await api.answerQuestion(q, language, config, abortController.signal)
-    }
+    aiResult.value = await api.answerQuestion(q, language, config, abortController.signal)
   } catch (e: any) {
     if (e?.name !== 'AbortError') aiError.value = e?.message || String(e)
   } finally {

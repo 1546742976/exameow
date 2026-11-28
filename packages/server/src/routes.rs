@@ -5,23 +5,19 @@ use axum::{
     response::Response,
     Json,
 };
-use exameow_core::ai::{chat_tool_loop_stream, tool_definitions, AIClient, AIRequestOptions, ChatEvent, ChatMessage, ChatToolConfig, ModelInfo};
+use exameow_core::ai::{stream_chat_events, AIClient, AIRequestOptions, ChatEvent, ChatMessage, ModelInfo};
 use futures_util::StreamExt;
 use exameow_core::config::{AIConfigData, ConfigStore};
 use exameow_core::exam::{
     answer_question, explain_question, generate_exam, judge_answer, AnswerResult, ExamParams, ExplainResult, JudgeResult, Question,
 };
 use exameow_core::parser::parse_file;
-use exameow_core::fetch::{fetch_pages, FetchResponse};
-use exameow_core::search::{search_web, SearchResponse, SearchResult};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 pub struct AppState {
     pub config_store: ConfigStore,
-    pub relay: crate::relay::RelayState,
-    pub admin_token: Mutex<String>,
 }
 
 #[derive(Deserialize)]
@@ -33,6 +29,25 @@ pub struct ModelsQuery {
 #[derive(Serialize)]
 pub struct GenerateResult {
     pub questions: Vec<Question>,
+}
+
+#[derive(Deserialize)]
+pub struct DocumentImportRequest {
+    text: String,
+    endpoint: String,
+    api_key: String,
+    model: String,
+}
+
+pub async fn import_document_questions(
+    Json(req): Json<DocumentImportRequest>,
+) -> Result<Json<GenerateResult>, (StatusCode, String)> {
+    let (endpoint, api_key, model) = model_credentials(req.endpoint, req.api_key, req.model);
+    let client = AIClient::new(&endpoint, &api_key);
+    let questions = exameow_core::exam::extract_document_questions(&client, &req.text, &model)
+        .await
+        .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
+    Ok(Json(GenerateResult { questions }))
 }
 
 #[derive(Deserialize)]
@@ -57,17 +72,25 @@ fn ai_endpoint() -> String { std::env::var("AI_ENDPOINT").unwrap_or_default() }
 fn ai_api_key() -> String { std::env::var("AI_API_KEY").unwrap_or_default() }
 fn ai_model() -> String { std::env::var("AI_MODEL").unwrap_or_default() }
 
+fn model_credentials(endpoint: String, api_key: String, model: String) -> (String, String, String) {
+    if endpoint.trim().is_empty() {
+        (ai_endpoint(), ai_api_key(), if model.trim().is_empty() { ai_model() } else { model })
+    } else {
+        (endpoint, api_key, model)
+    }
+}
+
 pub async fn get_models(
     Query(params): Query<ModelsQuery>,
 ) -> Result<Json<Vec<ModelInfo>>, (StatusCode, String)> {
     let endpoint = params.endpoint.as_deref().unwrap_or("");
     let api_key = params.api_key.as_deref().unwrap_or("");
 
-    let (endpoint, api_key) = if endpoint.is_empty() || api_key.is_empty() {
+    let (endpoint, api_key) = if endpoint.is_empty() {
         let e = ai_endpoint();
         let k = ai_api_key();
-        if e.is_empty() || k.is_empty() {
-            return Err((StatusCode::BAD_REQUEST, "No AI config (set AI_ENDPOINT/AI_API_KEY env vars)".to_string()));
+        if e.is_empty() {
+            return Err((StatusCode::BAD_REQUEST, "Configure a local AI endpoint in settings or set AI_ENDPOINT".to_string()));
         }
         (e, k)
     } else {
@@ -141,12 +164,10 @@ pub async fn generate_exam_handler(
         }
     }
 
-    let endpoint = if endpoint.is_empty() { ai_endpoint() } else { endpoint };
-    let api_key = if api_key.is_empty() { ai_api_key() } else { api_key };
-    let model = if model.is_empty() { ai_model() } else { model };
+    let (endpoint, api_key, model) = model_credentials(endpoint, api_key, model);
 
-    if endpoint.is_empty() || api_key.is_empty() {
-        return Err((StatusCode::BAD_REQUEST, "No AI config (set AI_ENDPOINT/AI_API_KEY env vars)".to_string()));
+    if endpoint.is_empty() {
+        return Err((StatusCode::BAD_REQUEST, "Configure a local AI endpoint in settings or set AI_ENDPOINT".to_string()));
     }
 
     let params: ExamParams = serde_json::from_str(&params_json)
@@ -285,20 +306,14 @@ pub async fn answer_handler(
         return Err((StatusCode::BAD_REQUEST, "Question is empty".to_string()));
     }
 
-    let endpoint = req
-        .endpoint
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(ai_endpoint);
-    let api_key = req
-        .api_key
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(ai_api_key);
-    let model = req.model.filter(|s| !s.is_empty()).unwrap_or_else(ai_model);
+    let (endpoint, api_key, model) = model_credentials(
+        req.endpoint.unwrap_or_default(), req.api_key.unwrap_or_default(), req.model.unwrap_or_default(),
+    );
 
-    if endpoint.is_empty() || api_key.is_empty() {
+    if endpoint.is_empty() {
         return Err((
             StatusCode::BAD_REQUEST,
-            "No AI config (set AI_ENDPOINT/AI_API_KEY env vars)".to_string(),
+            "Configure a local AI endpoint in settings or set AI_ENDPOINT".to_string(),
         ));
     }
 
@@ -333,20 +348,14 @@ pub async fn judge_handler(
         return Err((StatusCode::BAD_REQUEST, "User answer is empty".to_string()));
     }
 
-    let endpoint = req
-        .endpoint
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(ai_endpoint);
-    let api_key = req
-        .api_key
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(ai_api_key);
-    let model = req.model.filter(|s| !s.is_empty()).unwrap_or_else(ai_model);
+    let (endpoint, api_key, model) = model_credentials(
+        req.endpoint.unwrap_or_default(), req.api_key.unwrap_or_default(), req.model.unwrap_or_default(),
+    );
 
-    if endpoint.is_empty() || api_key.is_empty() {
+    if endpoint.is_empty() {
         return Err((
             StatusCode::BAD_REQUEST,
-            "No AI config (set AI_ENDPOINT/AI_API_KEY env vars)".to_string(),
+            "Configure a local AI endpoint in settings or set AI_ENDPOINT".to_string(),
         ));
     }
 
@@ -380,8 +389,6 @@ pub struct ExplainRequest {
     pub api_key: Option<String>,
     pub model: Option<String>,
     pub options: Option<AIRequestOptions>,
-    #[serde(default)]
-    pub search_results: Option<Vec<SearchResult>>,
 }
 
 pub async fn explain_handler(
@@ -391,20 +398,14 @@ pub async fn explain_handler(
         return Err((StatusCode::BAD_REQUEST, "Question is empty".to_string()));
     }
 
-    let endpoint = req
-        .endpoint
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(ai_endpoint);
-    let api_key = req
-        .api_key
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(ai_api_key);
-    let model = req.model.filter(|s| !s.is_empty()).unwrap_or_else(ai_model);
+    let (endpoint, api_key, model) = model_credentials(
+        req.endpoint.unwrap_or_default(), req.api_key.unwrap_or_default(), req.model.unwrap_or_default(),
+    );
 
-    if endpoint.is_empty() || api_key.is_empty() {
+    if endpoint.is_empty() {
         return Err((
             StatusCode::BAD_REQUEST,
-            "No AI config (set AI_ENDPOINT/AI_API_KEY env vars)".to_string(),
+            "Configure a local AI endpoint in settings or set AI_ENDPOINT".to_string(),
         ));
     }
 
@@ -414,7 +415,6 @@ pub async fn explain_handler(
     let client = AIClient::new(&endpoint, &api_key)
         .with_options(req.options)
         .map_err(|e| (StatusCode::BAD_REQUEST, format!("Invalid AI options: {e}")))?;
-    let search_results = req.search_results.unwrap_or_default();
     let result = explain_question(
         &client,
         &req.stem,
@@ -422,60 +422,9 @@ pub async fn explain_handler(
         &analysis,
         &language,
         &model,
-        &search_results,
     )
     .await
     .map_err(|e| (StatusCode::BAD_GATEWAY, format!("AI error: {e}")))?;
-    Ok(Json(result))
-}
-
-#[derive(Deserialize)]
-pub struct SearchRequest {
-    pub provider: String,
-    pub api_key: String,
-    pub query: String,
-    pub max_results: Option<u32>,
-}
-
-pub async fn search_handler(
-    Json(req): Json<SearchRequest>,
-) -> Result<Json<SearchResponse>, (StatusCode, String)> {
-    let result = search_web(
-        &req.provider,
-        &req.api_key,
-        &req.query,
-        req.max_results.unwrap_or(5),
-    )
-    .await
-    .map_err(|e| (StatusCode::BAD_GATEWAY, format!("Search error: {e}")))?;
-    Ok(Json(result))
-}
-
-#[derive(Deserialize)]
-pub struct FetchRequest {
-    pub provider: String,
-    #[serde(default)]
-    pub api_key: String,
-    #[serde(default)]
-    pub urls: Vec<String>,
-    pub mode: Option<String>,
-    pub max_chars: Option<u32>,
-    pub limit: Option<u32>,
-}
-
-pub async fn fetch_handler(
-    Json(req): Json<FetchRequest>,
-) -> Result<Json<FetchResponse>, (StatusCode, String)> {
-    let result = fetch_pages(
-        &req.provider,
-        &req.api_key,
-        &req.urls,
-        req.mode.as_deref().unwrap_or("extract"),
-        req.max_chars.unwrap_or(4_000),
-        req.limit.unwrap_or(5),
-    )
-    .await
-    .map_err(|e| (StatusCode::BAD_GATEWAY, format!("Fetch error: {e}")))?;
     Ok(Json(result))
 }
 
@@ -486,10 +435,6 @@ pub struct ChatRequest {
     pub api_key: Option<String>,
     pub model: Option<String>,
     pub options: Option<AIRequestOptions>,
-    #[serde(default)]
-    pub tools: Option<Vec<String>>,
-    #[serde(default)]
-    pub tool_config: Option<ChatToolConfig>,
 }
 
 /// SSE framing for the normalized chat protocol. The tool loop emits its own
@@ -507,23 +452,21 @@ pub async fn chat_handler(
         return Err((StatusCode::BAD_REQUEST, "Messages are empty".to_string()));
     }
 
-    let endpoint = req.endpoint.filter(|s| !s.is_empty()).unwrap_or_else(ai_endpoint);
-    let api_key = req.api_key.filter(|s| !s.is_empty()).unwrap_or_else(ai_api_key);
-    let model = req.model.filter(|s| !s.is_empty()).unwrap_or_else(ai_model);
+    let (endpoint, api_key, model) = model_credentials(
+        req.endpoint.unwrap_or_default(), req.api_key.unwrap_or_default(), req.model.unwrap_or_default(),
+    );
 
-    if endpoint.is_empty() || api_key.is_empty() {
+    if endpoint.is_empty() {
         return Err((
             StatusCode::BAD_REQUEST,
-            "No AI config (set AI_ENDPOINT/AI_API_KEY env vars)".to_string(),
+            "Configure a local AI endpoint in settings or set AI_ENDPOINT".to_string(),
         ));
     }
 
     let client = AIClient::new(&endpoint, &api_key)
         .with_options(req.options)
         .map_err(|e| (StatusCode::BAD_REQUEST, format!("Invalid AI options: {e}")))?;
-    let tool_config = req.tool_config.unwrap_or_default();
-    let definitions = tool_definitions(&req.tools.unwrap_or_default(), &tool_config);
-    let events = chat_tool_loop_stream(client, req.messages, model, definitions, tool_config);
+    let events = Box::pin(stream_chat_events(client, req.messages, model));
 
     let frames = events.map(|item| match item {
         Ok(event) => Ok::<Bytes, std::convert::Infallible>(sse_frame(&event)),
@@ -549,10 +492,9 @@ pub struct ServerConfigInfo {
 
 pub async fn server_config_info_handler() -> Json<ServerConfigInfo> {
     let endpoint = ai_endpoint();
-    let api_key = ai_api_key();
     let model = ai_model();
     Json(ServerConfigInfo {
-        has_env_ai: !endpoint.is_empty() && !api_key.is_empty(),
+        has_env_ai: AIClient::new(&endpoint, "").is_local() && !model.is_empty(),
         endpoint,
         model,
     })

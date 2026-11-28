@@ -9,6 +9,18 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
 const MIN_CHARS_PER_PAGE = 30
 const MAX_PDF_RENDER_SIDE = 2000
 
+function openPdf(data: ArrayBuffer) {
+  const assets = new URL('./pdfjs/', document.baseURI)
+  return pdfjsLib.getDocument({
+    data,
+    cMapUrl: new URL('cmaps/', assets).href,
+    cMapPacked: true,
+    standardFontDataUrl: new URL('standard_fonts/', assets).href,
+    wasmUrl: new URL('wasm/', assets).href,
+    iccUrl: new URL('iccs/', assets).href,
+  })
+}
+
 function renderScaleForViewport(viewport: { width: number; height: number }): number {
   const longSide = Math.max(viewport.width, viewport.height)
   if (longSide <= MAX_PDF_RENDER_SIDE) return 1
@@ -39,16 +51,16 @@ async function getPageText(page: any): Promise<string> {
   }
   return normalizeCompatChars(
     items
-      .map((item: any) => item.str)
-      .join(' ')
-      .replace(/\s+/g, ' ')
+      .map((item: any) => typeof item.str === 'string' ? item.str + (item.hasEOL ? '\n' : ' ') : '')
+      .join('')
+      .replace(/[^\S\n]+/g, ' ')
       .trim()
   )
 }
 
 export async function extractPdfText(file: File): Promise<string> {
   const arrayBuffer = await file.arrayBuffer()
-  const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer })
+  const loadingTask = openPdf(arrayBuffer)
   const pdf = await loadingTask.promise
 
   const texts: string[] = []
@@ -70,9 +82,10 @@ export async function extractPdfTextWithOcr(
   file: File,
   onProgress: (done: number, total: number, ocrPages: number) => void,
   signal?: AbortSignal,
+  strict = false,
 ): Promise<string> {
   const arrayBuffer = await file.arrayBuffer()
-  const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer })
+  const loadingTask = openPdf(arrayBuffer)
   const pdf = await loadingTask.promise
   if (signal?.aborted) {
     await loadingTask.destroy()
@@ -94,6 +107,7 @@ export async function extractPdfTextWithOcr(
         pageText = await getPageText(page)
       } catch (e: any) {
         if (e?.name === 'AbortError') throw e
+        if (strict) throw new Error(`PDF page ${i}: ${String(e)}`)
         console.warn(`[pdfParser] Failed to extract text for page ${i}:`, e)
         onProgress(i, total, ocrPages)
         continue
@@ -102,25 +116,22 @@ export async function extractPdfTextWithOcr(
       if (pageText.length >= MIN_CHARS_PER_PAGE) {
         if (pageText) texts.push(pageText)
       } else {
-        const viewport = page.getViewport({ scale: renderScaleForViewport(page.getViewport({ scale: 1 })) })
         const canvas = document.createElement('canvas')
-        canvas.width = Math.round(viewport.width)
-        canvas.height = Math.round(viewport.height)
-        const ctx = canvas.getContext('2d')
-        if (!ctx) throw new Error('canvas 2d context unavailable')
-        await page.render({ canvasContext: ctx, viewport } as unknown as Parameters<typeof page.render>[0]).promise
-        if (signal?.aborted) {
-          canvas.width = 0
-          canvas.height = 0
-          throw new DOMException('Cancelled', 'AbortError')
-        }
         try {
+          const viewport = page.getViewport({ scale: renderScaleForViewport(page.getViewport({ scale: 1 })) })
+          canvas.width = Math.round(viewport.width)
+          canvas.height = Math.round(viewport.height)
+          const ctx = canvas.getContext('2d')
+          if (!ctx) throw new Error('canvas 2d context unavailable')
+          await page.render({ canvasContext: ctx, viewport } as unknown as Parameters<typeof page.render>[0]).promise
+          signal?.throwIfAborted()
           const text = await recognizeImage(canvas)
           if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
-          if (text) texts.push(text)
+          if (text || pageText) texts.push(text || pageText)
           ocrPages++
         } catch (e: any) {
           if (e?.name === 'AbortError') throw e
+          if (strict) throw new Error(`PDF page ${i} OCR: ${String(e)}`)
           console.warn(`[pdfParser] OCR failed for page ${i}:`, e)
         } finally {
           canvas.width = 0
@@ -140,7 +151,7 @@ export async function extractPdfTextWithOcr(
 export async function getPdfPageCount(file: File, signal?: AbortSignal): Promise<number> {
   const arrayBuffer = await file.arrayBuffer()
   if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
-  const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer })
+  const loadingTask = openPdf(arrayBuffer)
   const pdf = await loadingTask.promise
   if (signal?.aborted) {
     await loadingTask.destroy()

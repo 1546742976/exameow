@@ -6,9 +6,7 @@ use exameow_core::exam::{
     generate_exam as core_generate_exam, judge_answer as core_judge_answer, ExamParams, Question,
 };
 use exameow_core::export::{export_csv_to_writer, export_xlsx_to_writer};
-use exameow_core::fetch::fetch_pages;
 use exameow_core::parser::parse_file;
-use exameow_core::search::{search_web, SearchResult};
 use serde_json::{json, Value};
 
 use crate::AiConfigSource;
@@ -21,15 +19,6 @@ pub fn arg_str(args: &Value, key: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn nonempty(value: &str) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed.to_string())
-    }
-}
-
 pub fn stored_config(source: &dyn AiConfigSource) -> AIConfigData {
     source.load().ok().flatten().unwrap_or_default()
 }
@@ -40,12 +29,10 @@ fn base_config(source: &dyn AiConfigSource) -> AIConfigData {
     if let Some(env) = source.env_config() {
         if cfg.endpoint.trim().is_empty() {
             cfg.endpoint = env.endpoint;
-        }
-        if cfg.api_key.trim().is_empty() {
             cfg.api_key = env.api_key;
-        }
-        if cfg.model.trim().is_empty() {
-            cfg.model = env.model;
+            if cfg.model.trim().is_empty() {
+                cfg.model = env.model;
+            }
         }
     }
     cfg
@@ -54,6 +41,9 @@ fn base_config(source: &dyn AiConfigSource) -> AIConfigData {
 fn resolve_config(source: &dyn AiConfigSource, args: &Value) -> Result<AIConfigData, String> {
     let mut cfg = base_config(source);
     if let Some(endpoint) = arg_str(args, "endpoint") {
+        if endpoint != cfg.endpoint {
+            cfg.api_key.clear();
+        }
         cfg.endpoint = endpoint;
     }
     if let Some(key) = arg_str(args, "api_key") {
@@ -104,20 +94,7 @@ fn redacted(cfg: &AIConfigData) -> Value {
         "max_tokens": cfg.max_tokens,
         "temperature": cfg.temperature,
         "reasoning_effort": cfg.reasoning_effort,
-        "search_enabled": cfg.search.as_ref().map(|s| s.enabled).unwrap_or(false),
-        "tool_rounds": cfg.search.as_ref().map(|s| s.max_tool_rounds).unwrap_or(0),
     })
-}
-
-fn search_credentials(cfg: &AIConfigData, provider: &str) -> Option<(String, String)> {
-    let search = cfg.search.as_ref()?;
-    let key = search
-        .keys
-        .get(provider)
-        .cloned()
-        .filter(|k| !k.trim().is_empty())
-        .or_else(|| nonempty(&search.api_key))?;
-    Some((provider.to_string(), key))
 }
 
 fn parse_questions(value: &Value) -> Result<Vec<Question>, String> {
@@ -309,27 +286,6 @@ pub async fn call(source: &dyn AiConfigSource, name: &str, args: &Value) -> Resu
             let language = arg_str(args, "language").unwrap_or_else(|| "Chinese".to_string());
             let cfg = resolve_config(source, args)?;
             let client = client_for(&cfg, args)?;
-            let mut search_results: Vec<SearchResult> = Vec::new();
-            if args
-                .get("use_search")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false)
-            {
-                let provider = cfg
-                    .search
-                    .as_ref()
-                    .and_then(|s| nonempty(&s.provider))
-                    .or_else(|| Some("tavily".to_string()));
-                if let Some(provider) = provider {
-                    if let Some((provider, key)) = search_credentials(&cfg, &provider) {
-                        if let Ok(response) =
-                            search_web(&provider, &key, &stem, 5).await
-                        {
-                            search_results = response.results;
-                        }
-                    }
-                }
-            }
             let result = core_explain_question(
                 &client,
                 &stem,
@@ -337,13 +293,11 @@ pub async fn call(source: &dyn AiConfigSource, name: &str, args: &Value) -> Resu
                 &analysis,
                 &language,
                 &cfg.model,
-                &search_results,
             )
             .await
             .map_err(|e| e.to_string())?;
             Ok(json!({
                 "explanation": result.explanation,
-                "used_search_results": search_results.len(),
             }))
         }
         "export_questions" => {
@@ -379,50 +333,6 @@ pub async fn call(source: &dyn AiConfigSource, name: &str, args: &Value) -> Resu
                     "base64": BASE64.encode(&bytes),
                 })),
             }
-        }
-        "web_search" => {
-            let query = arg_str(args, "query").ok_or_else(|| "query is required".to_string())?;
-            let cfg = base_config(source);
-            let provider = arg_str(args, "provider")
-                .or_else(|| cfg.search.as_ref().and_then(|s| nonempty(&s.provider)))
-                .ok_or_else(|| "no search provider configured".to_string())?;
-            let key = arg_str(args, "api_key")
-                .or_else(|| search_credentials(&cfg, &provider).map(|(_, key)| key))
-                .ok_or_else(|| format!("no API key for search provider `{provider}`"))?;
-            let max = args
-                .get("max_results")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(5)
-                .min(8) as u32;
-            let response = search_web(&provider, &key, &query, max)
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(serde_json::to_value(response).map_err(|e| e.to_string())?)
-        }
-        "fetch_page" => {
-            let url = arg_str(args, "url").ok_or_else(|| "url is required".to_string())?;
-            let cfg = base_config(source);
-            let provider = cfg
-                .search
-                .as_ref()
-                .and_then(|s| nonempty(&s.fetch_provider))
-                .unwrap_or_else(|| "tavily".to_string());
-            let key = search_credentials(&cfg, &provider)
-                .map(|(_, key)| key)
-                .unwrap_or_default();
-            let max_chars = args
-                .get("max_chars")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(4000) as u32;
-            let response = fetch_pages(&provider, &key, &[url], "extract", max_chars, 1)
-                .await
-                .map_err(|e| e.to_string())?;
-            let page = response
-                .pages
-                .into_iter()
-                .next()
-                .ok_or_else(|| "no page content returned".to_string())?;
-            Ok(json!({ "url": page.url, "title": page.title, "content": page.content }))
         }
         other => Err(format!("unknown core tool `{other}`")),
     }

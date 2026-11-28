@@ -10,12 +10,8 @@ import { saveWordDocuments } from '@/composables/useBankExport'
 import { getFileInputs, fileInputsRef } from '@/stores/fileInput'
 import { api } from '@/api'
 import { generateCsvContent } from '@/api/http'
-import { isAndroid } from '@/utils/platform'
-import PublishExamDialog from '@/components/exam/PublishExamDialog.vue'
-import JoinExamDialog from '@/components/exam/JoinExamDialog.vue'
-import LaunchExamDialog from '@/components/exam/LaunchExamDialog.vue'
 import AiConfigNotice from '@/components/common/AiConfigNotice.vue'
-import { SparklesIcon, ArrowDownTrayIcon, CheckCircleIcon, ShareIcon } from '@heroicons/vue/24/outline'
+import { SparklesIcon, ArrowDownTrayIcon, CheckCircleIcon } from '@heroicons/vue/24/outline'
 
 const examStore = useExamStore()
 const configStore = useConfigStore()
@@ -28,9 +24,6 @@ const exportFilePath = ref('')
 const exporting = ref(false)
 const exportingXlsx = ref(false)
 const exportingWord = ref(false)
-const showPublish = ref(false)
-const showJoin = ref(false)
-const showLaunch = ref(false)
 
 const baseFileName = computed(() => examStore.sourceFileName || 'exameow_questions')
 
@@ -68,7 +61,7 @@ const hasFailures = computed(() => examStore.failureDetails.length > 0)
 
 async function copyFailureDetails() {
   if (!hasFailures.value) return
-  const platform = isTauri ? 'Tauri' : import.meta.env.VITE_CLOUDFLARE === 'true' ? 'Cloudflare' : 'Web'
+  const platform = isTauri ? 'Tauri' : 'Web'
   const config = configStore.getConfig()
   const header = [
     `Exameow v${appVersion} · ${platform}`,
@@ -163,23 +156,12 @@ async function handleExportXlsx() {
   } catch (e: any) { exportError.value = e.message || String(e) } finally { exportingXlsx.value = false }
 }
 
-async function handleShare() {
-  try {
-    const { shareFile } = await import('@choochmeque/tauri-plugin-sharekit-api')
-    const mime = exportFilePath.value!.endsWith('.xlsx') ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv'
-    await shareFile('file://' + exportFilePath.value!, { mimeType: mime, title: exportFilePath.value!.split('/').pop() || 'File' })
-  } catch (_e) {}
-}
 </script>
 
 <template>
   <div>
     <h1 class="text-display-sm mb-1">{{ i18n.t('genTitle') }}</h1>
     <p class="text-body-lg mb-6" style="color: rgb(var(--md-on-surface-variant))">{{ i18n.t('genSubtitle') }}</p>
-    <div class="mb-6 flex justify-end gap-2">
-      <button class="btn-filled text-sm" @click="showLaunch = true">{{ i18n.t('pubLaunch') }}</button>
-      <button class="btn-tonal text-sm" @click="showJoin = true">{{ i18n.t('pubJoin') }}</button>
-    </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 mb-6">
       <!-- File Upload Card -->
@@ -301,9 +283,6 @@ async function handleShare() {
           <button class="btn-filled text-sm" :disabled="exportingXlsx" @click="handleExportXlsx">
             <ArrowDownTrayIcon class="w-4 h-4" /> {{ exportingXlsx ? '...' : 'XLSX' }}
           </button>
-          <button class="btn-tonal text-sm" @click="showPublish = true">
-            {{ i18n.t('pubPublish') }}
-          </button>
         </div>
       </div>
 
@@ -314,16 +293,11 @@ async function handleShare() {
         <div v-if="exportSuccess" class="mb-4 px-4 py-3 rounded-2xl text-sm flex items-center gap-2 break-all" style="background-color: rgba(var(--md-primary) / 0.12); color: rgb(var(--md-primary))">
           <CheckCircleIcon class="w-5 h-5 shrink-0" />
           <span class="flex-1 min-w-0">{{ exportSuccess }}</span>
-          <button v-if="exportFilePath && isAndroid()" class="btn-tonal !h-7 !px-3 !text-xs shrink-0" @click="handleShare">
-            <ShareIcon class="w-3.5 h-3.5" /> {{ i18n.t('previewExportShare') }}
-          </button>
+
         </div>
       </Transition>
 
       <QuestionTable :questions="examStore.questions" />
     </template>
-    <PublishExamDialog v-if="showPublish" :questions="examStore.questions" @close="showPublish = false" />
-    <JoinExamDialog v-if="showJoin" @close="showJoin = false" />
-    <LaunchExamDialog v-if="showLaunch" @close="showLaunch = false" />
   </div>
 </template>

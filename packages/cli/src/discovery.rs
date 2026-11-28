@@ -12,9 +12,11 @@ pub const DEFAULT_PORT: u16 = 5274;
 const APP_NAME: &str = "Exameow";
 
 /// 应用标识符（用于 macOS 的 `open -b`）。
+#[cfg(target_os = "macos")]
 pub const APP_IDENTIFIER: &str = "com.exameow.app";
 
 /// 应用名（macOS 上 `open -a` 用它启动）。
+#[cfg(target_os = "macos")]
 pub const APP_NAME_LABEL: &str = "Exameow";
 
 /// 应用配置目录：与 Tauri / exameow-core 同规则。

@@ -159,7 +159,7 @@ DOCUMENT CONTENT:
     )
 }
 
-pub fn parse_questions(json_str: &str) -> Result<Vec<Question>, CoreError> {
+pub(super) fn decode_questions(json_str: &str) -> Result<Vec<Question>, CoreError> {
     let cleaned = json_str
         .trim()
         .trim_start_matches("```json")
@@ -167,8 +167,12 @@ pub fn parse_questions(json_str: &str) -> Result<Vec<Question>, CoreError> {
         .trim_end_matches("```")
         .trim();
 
-    let questions: Vec<Question> = serde_json::from_str(cleaned)
-        .map_err(|e| CoreError::Exam(format!("JSON parse error: {e}")))?;
+    serde_json::from_str(cleaned)
+        .map_err(|e| CoreError::Exam(format!("JSON parse error: {e}")))
+}
+
+pub fn parse_questions(json_str: &str) -> Result<Vec<Question>, CoreError> {
+    let questions = decode_questions(json_str)?;
 
     if questions.is_empty() {
         return Err(CoreError::Exam("AI returned empty questions array".to_string()));

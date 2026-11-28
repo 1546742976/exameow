@@ -1,3 +1,4 @@
+use exameow_core::ai::AIClient;
 use exameow_core::config::{AIConfigData, ConfigStore};
 use exameow_mcp::bridge::SessionRegistry;
 use exameow_mcp::{AiConfigSource, McpService};
@@ -31,13 +32,14 @@ impl AiConfigSource for ServerConfigSource {
     fn env_config(&self) -> Option<AIConfigData> {
         let endpoint = std::env::var("AI_ENDPOINT").unwrap_or_default();
         let api_key = std::env::var("AI_API_KEY").unwrap_or_default();
-        if endpoint.trim().is_empty() && api_key.trim().is_empty() {
+        let model = std::env::var("AI_MODEL").unwrap_or_default();
+        if !AIClient::new(&endpoint, &api_key).is_local() || model.trim().is_empty() {
             return None;
         }
         Some(AIConfigData {
             endpoint,
             api_key,
-            model: std::env::var("AI_MODEL").unwrap_or_else(|_| "gpt-4o".to_string()),
+            model,
             ..Default::default()
         })
     }

@@ -15,8 +15,6 @@ pub struct McpSettings {
     #[serde(default = "default_port")]
     pub port: u16,
     #[serde(default)]
-    pub allow_lan: bool,
-    #[serde(default)]
     pub token: String,
 }
 
@@ -32,10 +30,9 @@ impl Default for McpSettings {
     fn default() -> Self {
         Self {
             // Desktop starts with loopback MCP on so `exameow` / skills work out
-            // of the box. Mobile keeps it off: it binds LAN by default there.
+            // of the box. Mobile keeps it off.
             enabled: !is_mobile(),
             port: DEFAULT_PORT,
-            allow_lan: is_mobile(),
             token: random_token(),
         }
     }
@@ -110,12 +107,9 @@ pub struct McpInfoDto {
     pub enabled: bool,
     pub running: bool,
     pub port: u16,
-    pub allow_lan: bool,
     pub token: String,
     pub url: String,
     pub ws_url: String,
-    pub lan_url: Option<String>,
-    pub lan_ws_url: Option<String>,
     pub sessions: usize,
 }
 
@@ -187,27 +181,15 @@ impl McpHost {
             .as_ref()
             .map(|service| service.token())
             .unwrap_or_else(|| settings.token.clone());
-        let lan_ip = if settings.allow_lan {
-            local_ipv4()
-        } else {
-            None
-        };
         McpInfoDto {
             // Report the listener that is actually serving, not just the saved
             // setting, so a second app instance cannot borrow another's port.
             enabled: running.is_some(),
             running: running.is_some(),
             port: settings.port,
-            allow_lan: settings.allow_lan,
             token,
             url: format!("http://127.0.0.1:{}/mcp", settings.port),
             ws_url: format!("ws://127.0.0.1:{}/api/mcp/session", settings.port),
-            lan_url: lan_ip
-                .as_ref()
-                .map(|ip| format!("http://{ip}:{}/mcp", settings.port)),
-            lan_ws_url: lan_ip
-                .as_ref()
-                .map(|ip| format!("ws://{ip}:{}/api/mcp/session", settings.port)),
             sessions,
         }
     }
@@ -216,7 +198,6 @@ impl McpHost {
         &self,
         enabled: bool,
         port: Option<u16>,
-        allow_lan: Option<bool>,
     ) -> Result<(), String> {
         {
             let mut settings = self.settings.lock().unwrap();
@@ -225,9 +206,6 @@ impl McpHost {
                 if port >= 1024 {
                     settings.port = port;
                 }
-            }
-            if let Some(allow_lan) = allow_lan {
-                settings.allow_lan = allow_lan;
             }
             if settings.token.trim().is_empty() {
                 settings.token = random_token();
@@ -252,21 +230,6 @@ impl McpHost {
         Ok(())
     }
 
-    pub fn regenerate_token(&self) -> Result<(), String> {
-        let token = random_token();
-        {
-            let mut settings = self.settings.lock().unwrap();
-            settings.token = token;
-            save_settings(&settings)?;
-        }
-        // Restart so existing sessions authenticated with the old token are dropped.
-        if self.running.lock().unwrap().is_some() {
-            self.stop();
-            self.start()?;
-        }
-        Ok(())
-    }
-
     pub fn stop(&self) {
         if let Some(mut running) = self.running.lock().unwrap().take() {
             if let Some(shutdown) = running.shutdown.take() {
@@ -278,11 +241,11 @@ impl McpHost {
     }
 
     fn start(&self) -> Result<(), String> {
-        let (port, allow_lan, token) = {
+        let (port, token) = {
             let settings = self.settings.lock().unwrap();
-            (settings.port, settings.allow_lan, settings.token.clone())
+            (settings.port, settings.token.clone())
         };
-        let bind = if allow_lan { "0.0.0.0" } else { "127.0.0.1" };
+        let bind = "127.0.0.1";
         let listener = std::net::TcpListener::bind((bind, port))
             .map_err(|e| format!("cannot listen on {bind}:{port}: {e}"))?;
         listener
@@ -336,18 +299,5 @@ impl McpHost {
         });
         write_url_file(&format!("http://127.0.0.1:{port}/mcp"));
         Ok(())
-    }
-}
-
-/// Local LAN address, discovered without sending any packet.
-fn local_ipv4() -> Option<String> {
-    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
-    socket.connect("8.8.8.8:80").ok()?;
-    let address = socket.local_addr().ok()?;
-    let ip = address.ip();
-    if ip.is_loopback() || ip.is_unspecified() {
-        None
-    } else {
-        Some(ip.to_string())
     }
 }

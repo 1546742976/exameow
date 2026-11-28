@@ -29,10 +29,7 @@ const NEGATIONS = /[不非错没]/
  * answer (issue #17).
  *
  * This is a *producer-side* helper: call it at the ingestion boundary, not while
- * grading. It must stay semantically identical to the online-exam relay
- * (`workers/src/relay.ts` -> `isTrueAnswer`, `packages/server/src/relay.rs` ->
- * `is_true_answer`), which still has to accept exams published before the
- * canonical form existed.
+ * grading.
  */
 export function isTrueAnswer(answer: string | null | undefined): boolean {
   const raw = (answer ?? '').trim()

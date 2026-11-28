@@ -15,7 +15,7 @@ export function useImageSearch() {
 
   let generation = 0
 
-  async function recognize(file: Blob, opts: RecognizeOptions = {}): Promise<string | null> {
+  async function recognize(file: Blob, _opts: RecognizeOptions = {}): Promise<string | null> {
     const gen = ++generation
     error.value = ''
 

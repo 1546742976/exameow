@@ -1,6 +1,10 @@
 {
   "identifier": "default",
-  "windows": ["main", "record-overlay", "answer-float"],
+  "windows": [
+    "main",
+    "record-overlay",
+    "answer-float"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
@@ -30,7 +34,6 @@
     "fs:allow-write-file",
     "opener:default",
     "opener:allow-open-path",
-    "sharekit:default",
     "screenrecord:allow-start-session",
     "screenrecord:allow-begin",
     "screenrecord:allow-adjust",

@@ -6,8 +6,6 @@ import type { LocaleMessages } from '@/i18n/locales'
 import { isDesktopTauri } from '@/utils/platform'
 import {
   CpuChipIcon,
-  PaperAirplaneIcon,
-  PencilSquareIcon,
   ChartBarIcon,
   ChevronRightIcon,
   Cog6ToothIcon,
@@ -31,8 +29,6 @@ const entries = computed<MineEntry[]>(() => {
   const list: MineEntry[] = [
     { key: 'mineAIConfig', descKey: 'mineAIConfigDesc', path: '/mine/config', icon: CpuChipIcon },
     { key: 'mineRecords', descKey: 'mineRecordsDesc', path: '/mine/records', icon: ChartBarIcon },
-    { key: 'minePublished', descKey: 'minePublishedDesc', path: '/mine/published', icon: PaperAirplaneIcon },
-    { key: 'mineJoined', descKey: 'mineJoinedDesc', path: '/mine/joined', icon: PencilSquareIcon },
   ]
   if (isDesktopTauri()) {
     list.push(
@@ -80,23 +76,5 @@ const entries = computed<MineEntry[]>(() => {
       </button>
     </div>
 
-    <!-- Footer Links -->
-    <div class="mt-8 flex items-center justify-center gap-6">
-      <button
-        class="text-body-sm hover:underline font-semibold"
-        style="color: rgb(var(--md-on-surface-variant))"
-        @click="router.push('/privacy')"
-      >
-        {{ i18n.t('privacyTitle') }}
-      </button>
-      <span class="text-xs opacity-40">•</span>
-      <button
-        class="text-body-sm hover:underline font-semibold"
-        style="color: rgb(var(--md-on-surface-variant))"
-        @click="router.push('/terms')"
-      >
-        {{ i18n.t('termsTitle') }}
-      </button>
-    </div>
   </div>
 </template>

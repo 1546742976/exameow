@@ -117,7 +117,18 @@ function createEngine(withMath: boolean, withDiagrams: boolean): MarkdownEngine 
 
   const imageRule = md.renderer.rules.image
   md.renderer.rules.image = (tokens, idx, options, env, self) => {
-    tokens[idx]?.attrSet('loading', 'lazy')
+    const token = tokens[idx]
+    if (!token) return ''
+    const source = token.attrGet('src') ?? ''
+    try {
+      const url = new URL(source, window.location.href)
+      if (url.origin !== window.location.origin && url.protocol !== 'data:' && url.protocol !== 'blob:') {
+        return md.utils.escapeHtml(token.content)
+      }
+    } catch {
+      return md.utils.escapeHtml(token.content)
+    }
+    token.attrSet('loading', 'lazy')
     tokens[idx]?.attrSet('decoding', 'async')
     return imageRule
       ? imageRule(tokens, idx, options, env, self)

@@ -6,7 +6,6 @@ import type { ColumnMapping, ImportAnalysis, StoredImportImage } from '@/utils/i
 import { usePracticeHistoryStore } from '@/stores/practiceHistory'
 import { matchPracticeFilter, reconcileMockConfig } from '@/utils/practiceFilter'
 import { isMediaAvailable, putImage, pruneUnreferenced } from '@/utils/mediaStore'
-import { supportsLocalMedia } from '@/utils/capabilities'
 import { normalizeBanks, normalizeQuestion, normalizeSession } from '@/utils/dataCompat'
 import { gradeTrueFalse } from '@/utils/trueFalseAnswer'
 import { matchesFillBlank } from '@/utils/fillBlankAnswer'
@@ -542,7 +541,7 @@ export const usePracticeStore = defineStore('practice', () => {
 
     let stored = 0
     let dropped = 0
-    if (!supportsLocalMedia() || !isMediaAvailable()) {
+    if (!isMediaAvailable()) {
       for (const list of entries.values()) dropped += list.length
       importImagesDropped.value = dropped
       return storedByRow
@@ -607,16 +606,24 @@ export const usePracticeStore = defineStore('practice', () => {
     }
   }
 
-  async function importExcelFile(buffer: ArrayBuffer, fileName: string): Promise<number> {
+  async function importExcelFile(buffer: ArrayBuffer, fileName: string, signal?: AbortSignal): Promise<number> {
     importing.value = true
     try {
       const source = fileName.toLowerCase().endsWith('.xlsx') ? 'xlsx' : 'excel'
       const analysis = analyzeExcel(buffer)
       const imageIdsByRow = analysis ? await storeImportImages(analysis) : undefined
+      signal?.throwIfAborted()
       return handleAnalysis(analysis, fileName, source, imageIdsByRow)
     } finally {
       importing.value = false
     }
+  }
+
+  function previewDocumentImport(questions: Question[], fileName: string) {
+    cancelImport()
+    importFileName.value = fileName
+    importSource.value = 'document'
+    importPreview.value = questions.map(question => ({ ...question, id: generateId() }))
   }
 
   function applyImportMapping(mapping: ColumnMapping): number {
@@ -634,7 +641,8 @@ export const usePracticeStore = defineStore('practice', () => {
 
   function confirmImport(): string {
     if (!importPreview.value || importPreview.value.length === 0) return ''
-    const source = importSource.value === 'csv' ? 'csv-import' as const : 'xlsx-import' as const
+    const sources = { csv: 'csv-import', document: 'document-import' } as const
+    const source = sources[importSource.value as keyof typeof sources] ?? 'xlsx-import'
     const nameBase = importFileName.value.replace(/\.[^/.]+$/, '')
     const bank: QuestionBank = {
       id: generateId(),
@@ -706,6 +714,7 @@ export const usePracticeStore = defineStore('practice', () => {
     importImagesStored,
     importImagesDropped,
     confirmImport,
+    previewDocumentImport,
     cancelImport,
   }
 })

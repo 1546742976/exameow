@@ -1,38 +1,19 @@
-import type { AIConfig, AnswerResult, ChatMessage, ChatToolOptions, ExamParams, ExplainParams, ExplainResult, FetchResponse, JudgeParams, JudgeResult, ModelInfo, SearchConfig, WebSearchResponse } from '@exameow/shared'
+import type { AIConfig, AnswerResult, ChatMessage, ExamParams, ExplainParams, ExplainResult, JudgeParams, JudgeResult, ModelInfo } from '@exameow/shared'
 import { resolveAIOptions } from '@exameow/shared'
 import type { ChatStreamHandlers } from '@/utils/chatStream'
-import { tauriApi, type GenerateResult as TauriGenerateResult } from './bridge'
-import { httpApi, type GenerateResult as HttpGenerateResult, type ServerConfigInfo } from './http'
-import { cfApi } from './cf'
+import { tauriApi,  } from './bridge'
+import { httpApi, type ServerConfigInfo } from './http'
+import { isTauri } from '@/utils/platform'
 import { useI18nStore } from '@/stores/i18n'
 
-let _isTauri: boolean | null = null
-let _isCloudflare: boolean | null = null
-
-function isTauri(): boolean {
-  if (_isTauri === null) {
-    _isTauri = '__TAURI__' in window || '__TAURI_INTERNALS__' in window
-  }
-  return _isTauri
-}
-
-function isCloudflare(): boolean {
-  if (_isCloudflare === null) {
-    _isCloudflare = import.meta.env.VITE_CLOUDFLARE === 'true'
-  }
-  return _isCloudflare
-}
-
 export const api = {
+  async importDocumentQuestions(text: string, config: AIConfig, signal: AbortSignal) {
+    return (isTauri() ? tauriApi : httpApi).importDocumentQuestions(text, config, signal)
+  },
+
   async getModels(config: AIConfig): Promise<ModelInfo[]> {
     if (isTauri()) {
       return tauriApi.getModels(config.endpoint, config.api_key)
-    }
-    if (isCloudflare()) {
-      if (config.endpoint && config.api_key) {
-        return httpApi.getModels(config.endpoint, config.api_key)
-      }
-      return cfApi.getModels()
     }
     return httpApi.getModels(config.endpoint, config.api_key)
   },
@@ -54,9 +35,6 @@ export const api = {
         signal,
       )
     }
-    if (isCloudflare()) {
-      return cfApi.generateExam(fileOrPath as File, params, config, signal)
-    }
     return httpApi.generateExam(fileOrPath as File, params, config, signal)
   },
 
@@ -69,9 +47,6 @@ export const api = {
     if (isTauri()) {
       if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
       return tauriApi.answerQuestion(question, language, config.endpoint, config.api_key, config.model, resolveAIOptions(config), signal)
-    }
-    if (isCloudflare()) {
-      return cfApi.answerQuestion(question, language, config, signal)
     }
     return httpApi.answerQuestion(question, language, config, signal)
   },
@@ -86,9 +61,6 @@ export const api = {
       if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
       return tauriApi.judgeAnswer(params, language, config.endpoint, config.api_key, config.model, resolveAIOptions(config), signal)
     }
-    if (isCloudflare()) {
-      return cfApi.judgeAnswer(params, language, config, signal)
-    }
     return httpApi.judgeAnswer(params, language, config, signal)
   },
 
@@ -102,39 +74,7 @@ export const api = {
       if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
       return tauriApi.explainQuestion(params, language, config.endpoint, config.api_key, config.model, resolveAIOptions(config), signal)
     }
-    if (isCloudflare()) {
-      return cfApi.explainQuestion(params, language, config, signal)
-    }
     return httpApi.explainQuestion(params, language, config, signal)
-  },
-
-  async webSearch(
-    config: SearchConfig,
-    query: string,
-    signal?: AbortSignal,
-  ): Promise<WebSearchResponse> {
-    if (isTauri()) {
-      return tauriApi.webSearch(config, query, signal)
-    }
-    if (isCloudflare()) {
-      return cfApi.webSearch(config, query, signal)
-    }
-    return httpApi.webSearch(config, query, signal)
-  },
-
-  async fetchPages(
-    config: SearchConfig,
-    urls: string[],
-    mode: 'extract' | 'crawl',
-    signal?: AbortSignal,
-  ): Promise<FetchResponse> {
-    if (isTauri()) {
-      return tauriApi.fetchPages(config, urls, mode, signal)
-    }
-    if (isCloudflare()) {
-      return cfApi.fetchPages(config, urls, mode, signal)
-    }
-    return httpApi.fetchPages(config, urls, mode, signal)
   },
 
   async chatStream(
@@ -142,7 +82,6 @@ export const api = {
     config: AIConfig,
     handlers: ChatStreamHandlers,
     signal?: AbortSignal,
-    toolOptions?: ChatToolOptions | null,
   ): Promise<void> {
     if (isTauri()) {
       return tauriApi.chatStream(
@@ -153,13 +92,9 @@ export const api = {
         resolveAIOptions(config),
         handlers,
         signal,
-        toolOptions,
       )
     }
-    if (isCloudflare()) {
-      return cfApi.chatStream(messages, config, handlers, signal, toolOptions)
-    }
-    return httpApi.chatStream(messages, config, handlers, signal, toolOptions)
+    return httpApi.chatStream(messages, config, handlers, signal)
   },
 
   async exportCsv(
@@ -170,9 +105,6 @@ export const api = {
     const locale = useI18nStore().locale
     if (isTauri()) {
       return tauriApi.exportCsv(questions, savePath!, locale)
-    }
-    if (isCloudflare()) {
-      return cfApi.exportCsv(questions, filename, locale)
     }
     return httpApi.exportCsv(questions, filename, locale)
   },
@@ -185,9 +117,6 @@ export const api = {
     const locale = useI18nStore().locale
     if (isTauri()) {
       return tauriApi.exportXlsx(questions, savePath!, locale)
-    }
-    if (isCloudflare()) {
-      return cfApi.exportXlsx(questions, filename, locale)
     }
     return httpApi.exportXlsx(questions, filename, locale)
   },
@@ -202,9 +131,6 @@ export const api = {
     if (isTauri()) {
       return tauriApi.saveConfig(config)
     }
-    if (isCloudflare()) {
-      return cfApi.saveConfig(config)
-    }
     return httpApi.saveConfig(config)
   },
 
@@ -212,14 +138,11 @@ export const api = {
     if (isTauri()) {
       return tauriApi.loadConfig()
     }
-    if (isCloudflare()) {
-      return cfApi.loadConfig()
-    }
     return httpApi.loadConfig()
   },
 
   async getServerInfo(): Promise<ServerConfigInfo | null> {
-    if (isTauri() || isCloudflare()) return null
+    if (isTauri()) return null
     return httpApi.getServerInfo()
   },
 

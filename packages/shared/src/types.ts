@@ -57,7 +57,7 @@ export interface QuestionBank {
   name: string
   questions: Question[]
   createdAt: number
-  source: 'ai-generated' | 'csv-import' | 'xlsx-import'
+  source: 'ai-generated' | 'csv-import' | 'xlsx-import' | 'document-import'
 }
 
 export type PracticeMode = 'sequential' | 'random' | 'mock' | 'wrong'
@@ -108,89 +108,6 @@ export type TokenParameter = 'max_tokens' | 'max_completion_tokens'
 
 export type ReasoningEffort = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'none'
 
-export type SearchProvider = 'tavily' | 'deepseek' | 'exa' | 'firecrawl' | 'bocha'
-export type FetchProvider = 'deepseek' | 'tavily' | 'jina' | 'exa' | 'firecrawl'
-export type VendorId = SearchProvider | FetchProvider
-
-export interface SearchConfig {
-  enabled: boolean
-  provider: SearchProvider
-  max_results: number
-  fetch_provider: FetchProvider
-  max_content_chars: number
-  crawl_limit: number
-  /** API keys are stored per vendor so switching providers never overwrites another key. */
-  keys: Partial<Record<VendorId, string>>
-  tools_enabled: boolean
-  max_tool_rounds: number
-  /** Legacy single key from older versions; read-only migration fallback. */
-  api_key?: string
-}
-
-export interface WebSearchResult {
-  title: string
-  url: string
-  snippet: string
-}
-
-export interface WebSearchResponse {
-  provider: string
-  query: string
-  results: WebSearchResult[]
-}
-
-export interface FetchedPage {
-  url: string
-  title: string
-  content: string
-}
-
-export interface FetchResponse {
-  provider: string
-  pages: FetchedPage[]
-}
-
-export type ChatToolName = 'web_search' | 'web_fetch' | 'web_crawl'
-
-export interface SearchToolConfig {
-  provider: SearchProvider
-  api_key: string
-  max_results: number
-}
-
-export interface FetchToolConfig {
-  provider: FetchProvider
-  api_key: string
-  max_chars: number
-  crawl_limit: number
-}
-
-export interface ChatToolConfig {
-  max_rounds: number
-  search?: SearchToolConfig
-  fetch?: FetchToolConfig
-}
-
-export interface ChatToolOptions {
-  names: ChatToolName[]
-  config: ChatToolConfig
-}
-
-export interface ToolCall {
-  id: string
-  type: 'function'
-  function: { name: string; arguments: string }
-}
-
-export interface ToolDefinition {
-  type: 'function'
-  function: {
-    name: string
-    description: string
-    parameters: Record<string, unknown>
-  }
-}
-
 export interface AIConfig {
   endpoint: string
   api_key: string
@@ -203,7 +120,6 @@ export interface AIConfig {
   extra_prompt?: string
   retries?: number
   timeout_seconds?: number
-  search?: SearchConfig
 }
 
 export interface AIRequestOptions {
@@ -242,7 +158,6 @@ export interface ExplainParams {
   stem: string
   reference_answer: string
   analysis?: string
-  search_results?: WebSearchResult[]
 }
 
 export interface ExplainResult {
@@ -250,100 +165,17 @@ export interface ExplainResult {
 }
 
 export interface ChatMessage {
-  role: 'system' | 'user' | 'assistant' | 'tool'
+  role: 'system' | 'user' | 'assistant'
   content: string
-  tool_calls?: ToolCall[]
-  tool_call_id?: string
 }
 
-export interface ChatResult {
-  reply: string
-}
-
-export interface PublicQuestion {
-  id: string
-  type: QuestionType
-  stem: string
-  options: string[]
-  media?: QuestionMedia[]
-}
-
-export interface PublishExamRequest {
-  title: string
-  questions: Question[]
-  startAt: number
-  endAt: number
-  durationMinutes: number
-  /** Self-hosted relay only: image id → base64 payload. Cloudflare ignores this. */
-  images?: Record<string, { mime: string; data: string }>
-}
-
-export interface PublishExamResponse {
-  code: string
-  adminToken: string
-  manageUrl: string
-}
-
-export interface PublishedExamInfo {
-  title: string
-  questions: PublicQuestion[]
-  startAt: number
-  endAt: number
-  durationMinutes: number
-}
-
-export interface SubmitExamRequest {
-  name: string
-  answers: Record<string, string>
-  durationSec: number
-}
-
-export interface GradedQuestion {
-  question: Question
-  userAnswer: string | null
-  isCorrect: boolean | null
-}
-
-export interface SubmitExamResponse {
-  score: number
-  totalScore: number
-  correctCount: number
-  totalCount: number
-  pendingCount: number
-  graded: GradedQuestion[]
-}
-
-export interface ExamResultEntry {
-  name: string
-  answers: Record<string, string>
-  score: number
-  totalScore: number
-  correctCount: number
-  totalCount: number
-  pendingCount: number
-  durationSec: number
-  submittedAt: number
-  detail: { questionId: string; isCorrect: boolean | null }[]
-}
-
-export interface ExamResultsResponse {
-  title: string
-  questions: Question[]
-  results: ExamResultEntry[]
-  endAt: number
-}
-
-/** Connection info for the built-in MCP server (desktop/mobile/self-hosted). */
 export interface McpInfo {
   enabled: boolean
   running?: boolean
   port?: number
-  allow_lan?: boolean
   token: string
   url: string
   ws_url: string
-  lan_url?: string | null
-  lan_ws_url?: string | null
   sessions: number
 }
 

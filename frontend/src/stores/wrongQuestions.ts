@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 import type { WrongQuestionEntry, WrongSort, Question, PracticeSession } from '@exameow/shared'
 import { usePracticeStore } from './practice'
 

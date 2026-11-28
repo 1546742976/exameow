@@ -60,17 +60,17 @@ pub fn catalog() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "get_config",
-            description: "Read the current AI provider configuration (endpoint, model, whether an API key is stored). The API key itself is never returned.",
+            description: "Read the current local AI configuration (endpoint, model, whether an API key is stored). The API key itself is never returned.",
             input_schema: object(json!({}), &[]),
             read_only: true,
             destructive: false,
         },
         ToolDef {
             name: "set_config",
-            description: "Save the AI provider configuration used by the app (and by these tools). Only the fields you pass are changed.",
+            description: "Save the local AI configuration used by the app (and by these tools). Only the fields you pass are changed.",
             input_schema: object(
                 json!({
-                    "endpoint": { "type": "string", "description": "OpenAI-compatible base URL, e.g. https://api.openai.com/v1" },
+                    "endpoint": { "type": "string", "description": "Local OpenAI-compatible base URL, e.g. http://127.0.0.1:11434/v1" },
                     "api_key": { "type": "string" },
                     "model": { "type": "string" },
                     "max_tokens": { "type": "integer" },
@@ -84,7 +84,7 @@ pub fn catalog() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "list_models",
-            description: "List model ids exposed by the configured (or supplied) OpenAI-compatible endpoint.",
+            description: "List model ids exposed by the configured local OpenAI-compatible endpoint.",
             input_schema: object(
                 json!({
                     "endpoint": { "type": "string" },
@@ -177,14 +177,13 @@ pub fn catalog() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "explain_question",
-            description: "Produce a tutor-style explanation for a question, optionally grounded in a web search.",
+            description: "Produce a tutor-style explanation for a question.",
             input_schema: object(
                 json!({
                     "stem": { "type": "string" },
                     "reference_answer": { "type": "string" },
                     "analysis": { "type": "string" },
                     "language": { "type": "string" },
-                    "use_search": { "type": "boolean" }
                 }),
                 &["stem", "reference_answer"],
             ),
@@ -204,34 +203,6 @@ pub fn catalog() -> Vec<ToolDef> {
                 &["questions", "format"],
             ),
             read_only: false,
-            destructive: false,
-        },
-        ToolDef {
-            name: "web_search",
-            description: "Search the web through the provider configured in the app's settings (or an explicit provider/api_key).",
-            input_schema: object(
-                json!({
-                    "query": { "type": "string" },
-                    "provider": { "type": "string", "enum": ["tavily", "deepseek", "exa", "firecrawl", "bocha"] },
-                    "api_key": { "type": "string" },
-                    "max_results": { "type": "integer", "description": "1-8, default 5" }
-                }),
-                &["query"],
-            ),
-            read_only: true,
-            destructive: false,
-        },
-        ToolDef {
-            name: "fetch_page",
-            description: "Fetch and extract readable text from a public web page.",
-            input_schema: object(
-                json!({
-                    "url": { "type": "string" },
-                    "max_chars": { "type": "integer", "description": "500-20000, default 4000" }
-                }),
-                &["url"],
-            ),
-            read_only: true,
             destructive: false,
         },
         ToolDef {
@@ -371,56 +342,11 @@ pub fn catalog() -> Vec<ToolDef> {
             destructive: false,
         },
         ToolDef {
-            name: "publish_exam",
-            description: "Publish an online exam link. Pass either explicit questions or bank_ids with per-type counts/points. Windows must be within 7 days; the relay rate-limits to 20 publishes per IP per day.",
-            input_schema: object(
-                json!({
-                    "title": { "type": "string" },
-                    "start_at": { "type": "integer", "description": "Epoch milliseconds; defaults to now" },
-                    "duration_minutes": { "type": "integer", "description": "Default 60" },
-                    "questions": { "type": "array", "items": question_schema() },
-                    "bank_ids": { "type": "array", "items": { "type": "string" } },
-                    "type_counts": { "type": "object", "additionalProperties": { "type": "integer" } },
-                    "points": { "type": "object", "additionalProperties": { "type": "number" } }
-                }),
-                &["title"],
-            ),
-            read_only: false,
-            destructive: false,
-        },
-        ToolDef {
-            name: "get_exam_results",
-            description: "Read submissions of a published exam. Requires the per-exam admin token returned by publish_exam.",
-            input_schema: object(
-                json!({
-                    "code": { "type": "string" },
-                    "token": { "type": "string" }
-                }),
-                &["code", "token"],
-            ),
-            read_only: true,
-            destructive: false,
-        },
-        ToolDef {
-            name: "delete_exam",
-            description: "Delete a published exam and its results. Requires the per-exam admin token and confirm=true.",
-            input_schema: object(
-                json!({
-                    "code": { "type": "string" },
-                    "token": { "type": "string" },
-                    "confirm": { "type": "boolean" }
-                }),
-                &["code", "token", "confirm"],
-            ),
-            read_only: false,
-            destructive: true,
-        },
-        ToolDef {
             name: "navigate",
             description: "Bring the app UI to a route so the user can see the result, e.g. /practice, /generate, /learn, /mine/records.",
             input_schema: object(
                 json!({
-                    "route": { "type": "string", "enum": ["/practice", "/generate", "/learn", "/search", "/search/text", "/mine", "/mine/config", "/mine/settings", "/mine/published", "/mine/joined", "/mine/records"] }
+                    "route": { "type": "string", "enum": ["/practice", "/generate", "/learn", "/search", "/search/text", "/mine", "/mine/config", "/mine/settings", "/mine/records"] }
                 }),
                 &["route"],
             ),
@@ -440,8 +366,6 @@ pub const CORE_TOOLS: &[&str] = &[
     "judge_answer",
     "explain_question",
     "export_questions",
-    "web_search",
-    "fetch_page",
 ];
 
 pub const BRIDGE_TOOLS: &[&str] = &[
@@ -458,9 +382,6 @@ pub const BRIDGE_TOOLS: &[&str] = &[
     "submit_answer",
     "finish_practice",
     "list_wrong_questions",
-    "publish_exam",
-    "get_exam_results",
-    "delete_exam",
     "navigate",
 ];
 

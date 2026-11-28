@@ -1,4 +1,4 @@
-use exameow_core::ai::{chat_tool_loop_stream, tool_definitions, AIClient, AIRequestOptions, ChatEvent, ChatMessage, ChatToolConfig, ModelInfo};
+use exameow_core::ai::{stream_chat_events, AIClient, AIRequestOptions, ChatEvent, ChatMessage, ModelInfo};
 use futures_util::StreamExt;
 use tauri::ipc::Channel;
 use exameow_core::config::{AIConfigData, ConfigStore};
@@ -11,8 +11,6 @@ use exameow_core::exam::{
 use exameow_core::export::export_csv as core_export_csv;
 use exameow_core::export::export_xlsx as core_export_xlsx;
 use exameow_core::parser::parse_file;
-use exameow_core::fetch::{fetch_pages as fetch_pages_core, FetchResponse};
-use exameow_core::search::{search_web, SearchResponse, SearchResult};
 use serde::Serialize;
 use std::fmt;
 use std::future::Future;
@@ -20,7 +18,6 @@ use std::future::Future;
 mod ai_requests;
 mod cli;
 mod mcp_host;
-mod ota;
 mod skills;
 use ai_requests::AiRequestRegistry;
 use mcp_host::{McpHost, McpInfoDto};
@@ -82,6 +79,26 @@ async fn get_models(endpoint: String, api_key: String) -> Result<Vec<ModelInfo>,
         .fetch_models()
         .await
         .map_err(|e| CommandError(format!("Failed to fetch models: {e}")))
+}
+
+#[tauri::command]
+async fn import_document_questions(
+    registry: tauri::State<'_, AiRequestRegistry>,
+    text: String,
+    endpoint: String,
+    api_key: String,
+    model: String,
+    request_id: Option<String>,
+) -> Result<GenerateResult, CommandError> {
+    let client = AIClient::new(&endpoint, &api_key);
+    let questions = run_cancellable(
+        &registry,
+        request_id,
+        exameow_core::exam::extract_document_questions(&client, &text, &model),
+    )
+    .await
+    .map_err(|e| CommandError(e.to_string()))?;
+    Ok(GenerateResult { questions })
 }
 
 #[tauri::command]
@@ -192,7 +209,6 @@ async fn explain_question(
     api_key: String,
     model: String,
     options: Option<AIRequestOptions>,
-    search_results: Option<Vec<SearchResult>>,
     request_id: Option<String>,
 ) -> Result<ExplainResult, CommandError> {
     if stem.trim().is_empty() {
@@ -201,7 +217,6 @@ async fn explain_question(
     let client = AIClient::new(&endpoint, &api_key)
         .with_options(options)
         .map_err(|e| CommandError(format!("Invalid AI options: {e}")))?;
-    let search_results = search_results.unwrap_or_default();
     run_cancellable(
         &registry,
         request_id,
@@ -212,57 +227,10 @@ async fn explain_question(
             &analysis,
             &language,
             &model,
-            &search_results,
         ),
     )
     .await
     .map_err(|e| CommandError(format!("Explain error: {e}")))
-}
-
-#[tauri::command]
-async fn web_search(
-    registry: tauri::State<'_, AiRequestRegistry>,
-    provider: String,
-    api_key: String,
-    query: String,
-    max_results: Option<u32>,
-    request_id: Option<String>,
-) -> Result<SearchResponse, CommandError> {
-    run_cancellable(
-        &registry,
-        request_id,
-        search_web(&provider, &api_key, &query, max_results.unwrap_or(5)),
-    )
-    .await
-    .map_err(|e| CommandError(format!("Search error: {e}")))
-}
-
-/// Read one or more web pages (or crawl a site) through the configured provider.
-#[tauri::command]
-async fn fetch_pages(
-    registry: tauri::State<'_, AiRequestRegistry>,
-    provider: String,
-    api_key: String,
-    urls: Vec<String>,
-    mode: Option<String>,
-    max_chars: Option<u32>,
-    limit: Option<u32>,
-    request_id: Option<String>,
-) -> Result<FetchResponse, CommandError> {
-    run_cancellable(
-        &registry,
-        request_id,
-        fetch_pages_core(
-            &provider,
-            &api_key,
-            &urls,
-            mode.as_deref().unwrap_or("extract"),
-            max_chars.unwrap_or(4000),
-            limit.unwrap_or(5),
-        ),
-    )
-    .await
-    .map_err(|e| CommandError(format!("Fetch error: {e}")))
 }
 
 /// Stream a multi-turn chat completion to the frontend over an IPC channel.
@@ -275,8 +243,6 @@ async fn chat_with_ai(
     api_key: String,
     model: String,
     options: Option<AIRequestOptions>,
-    tools: Option<Vec<String>>,
-    tool_config: Option<ChatToolConfig>,
     request_id: Option<String>,
 ) -> Result<(), CommandError> {
     if messages.is_empty() {
@@ -286,9 +252,7 @@ async fn chat_with_ai(
         .with_options(options)
         .map_err(|e| CommandError(format!("Invalid AI options: {e}")))?;
 
-    let config = tool_config.unwrap_or_default();
-    let definitions = tool_definitions(&tools.unwrap_or_default(), &config);
-    let mut stream = chat_tool_loop_stream(client, messages, model, definitions, config);
+    let mut stream = Box::pin(stream_chat_events(client, messages, model));
 
     match request_id {
         Some(id) => {
@@ -544,16 +508,9 @@ fn mcp_set_enabled(
     host: tauri::State<'_, McpHost>,
     enabled: bool,
     port: Option<u16>,
-    allow_lan: Option<bool>,
 ) -> Result<McpInfoDto, CommandError> {
-    host.configure(enabled, port, allow_lan)
+    host.configure(enabled, port)
         .map_err(CommandError)?;
-    Ok(host.info())
-}
-
-#[tauri::command]
-fn mcp_regenerate_token(host: tauri::State<'_, McpHost>) -> Result<McpInfoDto, CommandError> {
-    host.regenerate_token().map_err(CommandError)?;
     Ok(host.info())
 }
 
@@ -895,23 +852,12 @@ fn resize_record_overlay(_app: tauri::AppHandle, _w: f64, _h: f64) -> Result<(),
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    #[allow(unused_mut)]
-    let mut context = tauri::generate_context!();
-    #[cfg(mobile)]
-    {
-        let embedded = context.set_assets(Box::new(ota::OtaAssets::uninit()));
-        context.set_assets(Box::new(ota::OtaAssets::new(embedded)));
-    }
+    let context = tauri::generate_context!();
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_sharekit::init())
         .plugin(tauri_plugin_screenrecord::init());
-    #[cfg(desktop)]
-    let builder = builder
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init());
     builder
         .manage(AiRequestRegistry::new())
         .setup(|app| {
@@ -973,11 +919,10 @@ pub fn run() {
             greet,
             get_models,
             generate_exam,
+            import_document_questions,
             answer_question,
             judge_answer,
             explain_question,
-            web_search,
-            fetch_pages,
             chat_with_ai,
             cancel_ai_request,
             parse_file_text,
@@ -992,7 +937,6 @@ pub fn run() {
             load_config,
             mcp_info,
             mcp_set_enabled,
-            mcp_regenerate_token,
             cli::cli_status,
             cli::install_cli,
             cli::uninstall_cli,
@@ -1008,11 +952,6 @@ pub fn run() {
             create_record_windows,
             close_record_windows,
             resize_record_overlay,
-            ota::ota_check,
-            ota::ota_download,
-            ota::ota_notify_ready,
-            ota::ota_current,
-            ota::ota_reset,
         ])
         .run(context)
         .expect("error while running tauri application");

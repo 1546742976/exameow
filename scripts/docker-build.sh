@@ -20,7 +20,3 @@ IMAGE_FILE="$PROJECT_DIR/exameow-server.tar.gz"
 echo "Image exported: $IMAGE_FILE ($(du -h "$IMAGE_FILE" | cut -f1))"
 
 echo ""
-echo "Next steps:"
-echo "  1. Upload exameow-server.tar.gz and docker-compose.prod.yml to your server"
-echo "  2. On server: gunzip -c exameow-server.tar.gz | docker load"
-echo "  3. On server: cd ~/exameow && docker compose up -d"

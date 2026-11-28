@@ -1,4 +1,4 @@
-import { mkdirSync, existsSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, existsSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
@@ -10,6 +10,11 @@ const ocrDir = join(frontendDir, 'public/ocr')
 const require = createRequire(join(frontendDir, 'package.json'))
 const ppuEntry = pathToFileURL(require.resolve('ppu-paddle-ocr/web')).href
 const { V6_TINY_MODEL } = await import(ppuEntry)
+
+const pdfAssets = dirname(require.resolve('pdfjs-dist/package.json'))
+for (const folder of ['cmaps', 'iccs', 'standard_fonts', 'wasm']) {
+  cpSync(join(pdfAssets, folder), join(frontendDir, 'public/pdfjs', folder), { recursive: true })
+}
 
 const targets = [
   { url: V6_TINY_MODEL.detection, file: 'detection.onnx' },
@@ -25,11 +30,8 @@ for (const { url, file } of targets) {
     continue
   }
   console.log(`[ocr] downloading ${file} from ${url}`)
-  let res = await fetch(url)
-  if (!res.ok) {
-    console.warn(`[ocr] first attempt failed ${res.status}, retrying once...`)
-    res = await fetch(url)
-  }
+  let res = await fetch(url).catch(() => null)
+  if (!res?.ok) res = await fetch(url)
   if (!res.ok) throw new Error(`download failed ${res.status}: ${url}`)
   const buf = Buffer.from(await res.arrayBuffer())
   writeFileSync(dest, buf)

@@ -2,20 +2,18 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18nStore } from '@/stores/i18n'
 import { isMobileDevice } from '@/utils/platform'
-import { ArrowUpIcon, GlobeAltIcon, PencilSquareIcon, SparklesIcon, StopIcon } from '@heroicons/vue/24/outline'
+import { ArrowUpIcon, PencilSquareIcon, SparklesIcon, StopIcon } from '@heroicons/vue/24/outline'
 
 const props = defineProps<{
   streaming: boolean
   awaitingAnswer: boolean
   disabled?: boolean
-  searchEnabled?: boolean
   thinkingEnabled?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'send', text: string): void
   (e: 'stop'): void
-  (e: 'toggle-search'): void
   (e: 'toggle-thinking'): void
   (e: 'open-scratch'): void
 }>()
@@ -89,17 +87,7 @@ function onKeydown(e: KeyboardEvent) {
           <SparklesIcon class="w-4 h-4" />
           <span>{{ i18n.t('learnDeepThinking') }}</span>
         </button>
-        <button
-          type="button"
-          class="learn-composer__toggle"
-          :class="{ 'is-on': searchEnabled }"
-          :aria-pressed="searchEnabled ? 'true' : 'false'"
-          :title="i18n.t('learnWebSearch')"
-          @click="emit('toggle-search')"
-        >
-          <GlobeAltIcon class="w-4 h-4" />
-          <span>{{ i18n.t('learnWebSearch') }}</span>
-        </button>
+
         <button
           type="button"
           class="learn-composer__toggle"

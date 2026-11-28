@@ -6,7 +6,7 @@ import { useConfigStore } from './config'
 import { usePracticeStore } from './practice'
 import { useI18nStore } from './i18n'
 import type { ParseProgressReport } from '@/utils/fileParser'
-import { isTauri, isCloudflare } from '@/utils/platform'
+import { isTauri } from '@/utils/platform'
 import { tagQuestions } from '@/utils/questionMetadata'
 import { computeBatchSpecs, splitTextChunk } from '@/utils/chunking'
 import { normalizeQuestion } from '@/utils/dataCompat'
@@ -391,7 +391,6 @@ export const useExamStore = defineStore('exam', () => {
 
       progress.value = { current: 0, total: batches.length, phase: 'generating', message: i18n.t('genProgressGeneratingBatch', { current: 1, total: batches.length }) }
 
-      const useDirectAI = isCloudflare() && configStore.aiProvider === 'custom'
 
       const requestedTotal = batches.reduce((s, b) => s + (b.count || 0), 0)
       const sumCounts = (tc: Record<string, number> | undefined): number =>
@@ -399,11 +398,6 @@ export const useExamStore = defineStore('exam', () => {
 
       const callOnce = async (batch: ExamParams): Promise<Question[]> => {
         const exec = async () => {
-          if (useDirectAI && batch.text) {
-            const { callCustomAI } = await import('@/utils/aiClient')
-            const q = await callCustomAI(batch.text, batch, config, signal)
-            return tagQuestions(q, batch.text, sourceFileName.value, subject.value, topicFilter.value, requestedDifficulty, batch.auto_chapter)
-          }
           const result = await api.generateExam(fileRef, batch, config, signal)
           return tagQuestions(result.questions, batch.text ?? '', sourceFileName.value, subject.value, topicFilter.value, requestedDifficulty, batch.auto_chapter)
         }

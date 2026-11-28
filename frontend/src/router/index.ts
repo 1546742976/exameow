@@ -68,18 +68,6 @@ const router = createRouter({
       component: () => import('@/components/search/AnswerFloat.vue'),
     },
     {
-      path: '/take/:code',
-      name: 'take-exam',
-      component: () => import('@/views/TakeExamView.vue'),
-      meta: { title: 'Take Exam' },
-    },
-    {
-      path: '/manage/:code',
-      name: 'manage-exam',
-      component: () => import('@/views/ManageResultsView.vue'),
-      meta: { title: 'Exam Results' },
-    },
-    {
       path: '/mine',
       name: 'mine',
       component: () => import('@/views/MineView.vue'),
@@ -112,24 +100,6 @@ const router = createRouter({
       meta: { title: 'System Settings' },
     },
     {
-      path: '/mine/published',
-      name: 'mine-published',
-      component: () => import('@/views/MyPublishedView.vue'),
-      meta: { title: 'My Launched Exams' },
-    },
-    {
-      path: '/mine/joined',
-      name: 'mine-joined',
-      component: () => import('@/views/MyJoinedView.vue'),
-      meta: { title: 'My Joined Exams' },
-    },
-    {
-      path: '/mine/joined/wrong',
-      name: 'mine-joined-wrong',
-      component: () => import('@/views/JoinedWrongView.vue'),
-      meta: { title: 'Wrong Questions' },
-    },
-    {
       path: '/mine/records',
       name: 'mine-records',
       component: () => import('@/views/PracticeRecordsView.vue'),
@@ -138,24 +108,6 @@ const router = createRouter({
     {
       path: '/config',
       redirect: '/mine/config',
-    },
-    {
-      path: '/privacy',
-      name: 'privacy',
-      component: () => import('@/views/PrivacyView.vue'),
-      meta: { title: 'Privacy Policy' },
-    },
-    {
-      path: '/terms',
-      name: 'terms',
-      component: () => import('@/views/TermsView.vue'),
-      meta: { title: 'Terms of Service' },
-    },
-    {
-      path: '/admin',
-      name: 'admin',
-      component: () => import('@/views/AdminView.vue'),
-      meta: { title: 'Admin' },
     },
   ],
 })

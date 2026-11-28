@@ -11,40 +11,28 @@ const i18n = useI18nStore()
 const mcp = useMcpStore()
 
 const mcpPort = ref(5274)
-const mcpAllowLan = ref(false)
-const mcpShowToken = ref(false)
 const copied = ref('')
 const actionError = ref('')
 
 const mcpEndpoint = computed(() => {
   const info = mcp.info
   if (!info) return ''
-  return mcpAllowLan.value && info.lan_url ? info.lan_url : info.url
+  return info.url
 })
 
-const mcpEndpointIsLoopback = computed(() =>
-  /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(?::|\/|$)/i.test(mcpEndpoint.value),
-)
-
-const installPrompt = computed(() => {
-  const auth = mcpEndpointIsLoopback.value
-    ? i18n.t('mcpAuthNone')
-    : i18n.t('mcpAuthBearer', { token: mcp.info?.token ?? '' })
-  return i18n.t('mcpInstallPrompt', { endpoint: mcpEndpoint.value, auth })
-})
+const installPrompt = computed(() => i18n.t('mcpInstallPrompt', { endpoint: mcpEndpoint.value, auth: i18n.t('mcpAuthNone') }))
 
 async function syncMcpSettings() {
   await mcp.load()
   if (mcp.info) {
     mcpPort.value = mcp.info.port ?? 5274
-    mcpAllowLan.value = !!mcp.info.allow_lan
   }
 }
 
 async function handleMcpToggle(value: boolean) {
   actionError.value = ''
   try {
-    await mcp.setEnabled(value, mcpPort.value, mcpAllowLan.value)
+    await mcp.setEnabled(value, mcpPort.value)
   } catch (e: any) {
     actionError.value = e?.message ?? String(e)
   }
@@ -54,27 +42,7 @@ async function handleMcpPort() {
   if (!mcp.isNative || !mcp.info?.enabled) return
   actionError.value = ''
   try {
-    await mcp.setEnabled(true, mcpPort.value, mcpAllowLan.value)
-  } catch (e: any) {
-    actionError.value = e?.message ?? String(e)
-  }
-}
-
-async function handleMcpLan(value: boolean) {
-  mcpAllowLan.value = value
-  if (!mcp.isNative || !mcp.info?.enabled) return
-  actionError.value = ''
-  try {
-    await mcp.setEnabled(true, mcpPort.value, value)
-  } catch (e: any) {
-    actionError.value = e?.message ?? String(e)
-  }
-}
-
-async function handleMcpRegenerate() {
-  actionError.value = ''
-  try {
-    await mcp.regenerateToken()
+    await mcp.setEnabled(true, mcpPort.value)
   } catch (e: any) {
     actionError.value = e?.message ?? String(e)
   }
@@ -139,16 +107,6 @@ onMounted(syncMcpSettings)
           />
         </div>
 
-        <div class="flex items-start justify-between gap-4">
-          <div>
-            <div class="text-label-sm">{{ i18n.t('mcpLan') }}</div>
-            <p class="text-xs mt-1" style="color: rgb(var(--md-on-surface-variant))">
-              {{ i18n.t('mcpLanHint') }}
-            </p>
-          </div>
-          <BaseSwitch :model-value="mcpAllowLan" @update:model-value="handleMcpLan" />
-        </div>
-
         <div>
           <div class="text-label-sm mb-1.5">{{ i18n.t('mcpEndpoint') }}</div>
           <div class="flex gap-2">
@@ -157,33 +115,6 @@ onMounted(syncMcpSettings)
               {{ copied === 'endpoint' ? i18n.t('mcpCopied') : i18n.t('mcpCopy') }}
             </button>
           </div>
-          <input
-            v-if="mcpAllowLan && mcp.info?.lan_url"
-            :value="mcp.info.url"
-            readonly
-            class="input-outlined w-full text-xs mt-2"
-          />
-        </div>
-
-        <div>
-          <div class="text-label-sm mb-1.5">{{ i18n.t('mcpToken') }}</div>
-          <div class="flex flex-wrap gap-2">
-            <input
-              :value="mcpShowToken ? mcp.info?.token : '••••••••••••••••'"
-              readonly
-              class="input-outlined flex-1 min-w-[160px] text-xs font-mono"
-            />
-            <button class="btn-outlined text-sm shrink-0" @click="mcpShowToken = !mcpShowToken">
-              {{ mcpShowToken ? i18n.t('mcpHideToken') : i18n.t('mcpShowToken') }}
-            </button>
-            <button class="btn-outlined text-sm shrink-0" @click="copyToClipboard(mcp.info?.token ?? '', 'token')">
-              {{ copied === 'token' ? i18n.t('mcpCopied') : i18n.t('mcpCopy') }}
-            </button>
-            <button class="btn-outlined text-sm shrink-0" @click="handleMcpRegenerate">
-              {{ i18n.t('mcpRegenerate') }}
-            </button>
-          </div>
-          <p class="text-xs mt-1.5" style="color: rgb(var(--md-error))">{{ i18n.t('mcpSecurityHint') }}</p>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 text-xs" style="color: rgb(var(--md-on-surface-variant))">

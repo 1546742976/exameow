@@ -7,7 +7,6 @@ import { isMobileDevice } from '@/utils/platform'
 import {
   ArrowLeftIcon,
   CameraIcon,
-  PhotoIcon,
   ArrowPathIcon,
 } from '@heroicons/vue/24/outline'
 import { AdjustmentsHorizontalIcon } from '@heroicons/vue/24/outline'

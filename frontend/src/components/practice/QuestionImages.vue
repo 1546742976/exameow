@@ -6,8 +6,6 @@ import { getCachedLocalMediaUrl, resolveLocalMediaUrl } from '@/composables/useM
 const props = withDefaults(
   defineProps<{
     ids?: string[]
-    /** Optional resolver for relay-hosted exams. Return null/undefined for local storage. */
-    urlFor?: (id: string) => string | undefined
     compact?: boolean
   }>(),
   { ids: () => [], compact: false },
@@ -24,11 +22,6 @@ async function load() {
 
   await Promise.all(
     ids.map(async (id) => {
-      const remote = props.urlFor?.(id)
-      if (remote) {
-        next[id] = remote
-        return
-      }
       const cached = getCachedLocalMediaUrl(id)
       if (cached) {
         next[id] = cached

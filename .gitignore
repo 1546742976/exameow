@@ -2,8 +2,6 @@ node_modules/
 target/
 src-tauri/binaries/
 frontend/dist/
-workers/public/
-workers/.wrangler/
 .DS_Store
 *.log
 *.jks
@@ -18,6 +16,7 @@ gen/
 
 # OCR model assets (downloaded by scripts/fetch-ocr-models.mjs)
 frontend/public/ocr/
+frontend/public/pdfjs/
 
 # Internal tooling (not part of the open-source release)
 docs/

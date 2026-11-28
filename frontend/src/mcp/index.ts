@@ -1,6 +1,5 @@
 import { registerAppTools } from './handlers/app'
 import { registerBankTools } from './handlers/banks'
-import { registerExamTools } from './handlers/exam'
 import { registerPracticeTools } from './handlers/practice'
 import { registerUiTools } from './handlers/ui'
 
@@ -22,6 +21,5 @@ export function registerDefaultMcpTools(): void {
   registerAppTools()
   registerBankTools()
   registerPracticeTools()
-  registerExamTools()
   registerUiTools()
 }

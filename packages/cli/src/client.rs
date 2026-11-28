@@ -1,6 +1,6 @@
 //! 极小的 MCP 客户端：只覆盖 `initialize` / `tools/list` / `tools/call` 三条消息。
 //!
-//! 只连本机回环地址（或显式配置的 LAN 地址），故不需要 TLS。Exameow 的 MCP 端点
+//! 只连本机回环地址，故不需要 TLS。Exameow 的 MCP 端点
 //! 默认直接返回 JSON；这里也兼容 SSE 响应，方便指向其它 MCP 实现。
 
 use std::io::{BufRead, BufReader};
@@ -65,7 +65,7 @@ impl McpClient {
     pub fn connect(url: &str, token: Option<String>) -> Result<Self, String> {
         let mut client = Self {
             agent: agent(DEFAULT_TIMEOUT),
-            url: url.to_owned(),
+            url: loopback_url(url)?,
             token,
             session: None,
         };
@@ -75,9 +75,10 @@ impl McpClient {
 
     /// 只做一次握手，用来判断该地址是否可用（短超时，不抛错）。
     pub fn probe(url: &str, token: Option<String>) -> bool {
+        let Ok(url) = loopback_url(url) else { return false; };
         let mut client = Self {
             agent: agent(PROBE_TIMEOUT),
-            url: url.to_owned(),
+            url,
             token,
             session: None,
         };
@@ -239,10 +240,30 @@ impl McpClient {
 }
 
 /// 建一个连接器：定超时、自己看状态码、不经代理（只连本机）。
+fn loopback_url(value: &str) -> Result<String, String> {
+    let uri = value.parse::<ureq::http::Uri>().map_err(|error| error.to_string())?;
+    if uri.scheme_str() == Some("http") {
+        if let Some(authority) = uri.authority().filter(|authority| !authority.as_str().contains('@')) {
+            match authority.host() {
+                "localhost" => {
+                    let port = authority.port_u16().map(|port| format!(":{port}")).unwrap_or_default();
+                    let path = uri.path_and_query().map(|path| path.as_str()).unwrap_or("/");
+                    return Ok(format!("http://127.0.0.1{port}{path}"));
+                }
+                host if host.trim_matches(['[', ']']).parse::<std::net::IpAddr>()
+                    .is_ok_and(|address| address.is_loopback()) => return Ok(uri.to_string()),
+                _ => {}
+            }
+        }
+    }
+    Err("The MCP endpoint must be a local HTTP address".into())
+}
+
 fn agent(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
         .http_status_as_error(false) // 自己看状态码，好把服务器的报错原文带出来
+        .max_redirects(0)
         .proxy(None) // 只连本机，别被 HTTP_PROXY 带偏
         .build()
         .into()

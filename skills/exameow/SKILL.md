@@ -1,6 +1,6 @@
 ---
 name: exameow
-description: 通过内嵌 MCP 工具或 exameow 命令行操作正在运行的 Exameow——AI 出题（文档 / 文本）、题库管理、连续练习与讲解、错题、在线考试发布与成绩；本机调用无需密钥。支持每日学习目标、连续打卡与 DeepSeek Harness 定时提醒。凡用户想生成或导入题目、刷题、被连续提问并讨论、批改答案、讲解题目、导出题目、发布在线考试、设置每日学习提醒时使用。
+description: 通过内嵌 MCP 工具或 exameow 命令行操作正在运行的 Exameow——AI 出题（文档 / 文本）、题库管理、连续练习与讲解、错题；本机调用无需密钥。支持每日学习目标、连续打卡与 DeepSeek Harness 定时提醒。凡用户想生成或导入题目、刷题、被连续提问并讨论、批改答案、讲解题目、导出题目、设置每日学习提醒时使用。
 license: Apache-2.0
 ---
 
@@ -15,7 +15,6 @@ license: Apache-2.0
 - **如果本机没有 Exameow**：不要假设它一定存在。先看下文「没装 App：帮用户下载」，
   可以帮用户打开 GitHub Releases，或在用户同意后把对应平台的安装包下到 `~/Downloads`。
 - **本机回环调用不需要密钥**。MCP 地址是 `127.0.0.1` / `localhost` / `[::1]` 时，直接请求，
-  不要 `Authorization` 头。只有 LAN（手机 / 另一台机器）才需要 `mcp.json` 里的 token。
 - 状态类工具（题库、练习、发布）需要 App 窗口或浏览器标签页**连着 bridge**：窗口被最小化、
   隐藏或切到别的桌面时，会返回 `app_not_connected` / `app_suspended`。把窗口带到前台再试。
 - AI 模型（OpenAI 兼容端点）是**另一件事**：在 App 的「设置 → AI 配置」里配好；
@@ -36,7 +35,7 @@ license: Apache-2.0
 - **`cli-path`** —— 包内 CLI 的**绝对路径**（每次启动重写）。读到就直接用全路径调用，
   不需要搜索、不依赖 PATH；用户也可以在设置里把 `exameow` 挂到 PATH。
 - `mcp-url` —— MCP 的 HTTP 端点（App 正在运行时才有）。
-- `mcp.json` —— 端口与 token（token 只用于 LAN）。
+- `mcp.json` —— 本机端口设置。
 
 **按这个顺序找 CLI：**
 
@@ -94,8 +93,6 @@ exameow call start_practice --json '{"bank_id":"bank-xxx","mode":"random"}'
 | 题库与练习 | `references/practice.md` | 题库增删查、顺序/随机/模拟/错题模式、提交与判分、`next_question`、错题记录、进度 |
 | 连续辅导 | `references/tutor.md` | **一题一题陪学**：出题 → 不剧透 → 等回答 → 判分 → 讲解/讨论 → 下一题 → 总结 |
 | 每日学习 | `references/habit.md` | DSH 学习提醒插件、每日目标、连续天数、定时提醒、没装 App 时下载/打开 Releases |
-| 在线考试 | `references/exam.md` | 发布考试、管理链接、查成绩、删除；限流与 token 规则 |
-| 配置与检索 | `references/config.md` | AI 端点/模型、联网搜索、抓网页、无 Key 时的处理 |
 | 排错 | `references/troubleshoot.md` | `app_not_connected` / `app_suspended` / 401、端口、发现文件、各 Harness 配置 |
 
 ## 接到「陪我刷题 / 连续提问」：标准闭环
@@ -180,8 +177,6 @@ ls -d /Applications/Exameow.app "$HOME/Applications/Exameow.app" 2>/dev/null || 
   只有需要检查材料内容或分批时才 `parse_document`。
 - **「陪我刷这套题」** → 选已有 `bank_id` → `start_practice` → 进入上面的闭环。
 - **「这道题为什么错」** → `explain_question`（可 `use_search:true`），结合 `analysis` 讲。
-- **「把这些题发成在线考试」** → 先展示题量/时长/截止时间，确认后 `publish_exam`，
-  把 `code` 和 `manage_url` 给用户；`admin_token` 只私下保存。
 - **「把错题再练一遍」** → `list_wrong_questions` → `start_practice {mode:"wrong"}`。
 - **「每天提醒我学」** → 先看 `study_habit` 是否可用；可用就直接设提醒，否则给出
   `exameow-dsh-habit` 的安装方式，或按宿主能力设 cron / 日历。
@@ -201,8 +196,6 @@ ls -d /Applications/Exameow.app "$HOME/Applications/Exameow.app" 2>/dev/null || 
 - **存题库才看得见**：`generate_exam` 默认只返回题目；要出现在 App 里必须 `save_to_bank:true`
   或显式 `create_bank` / `add_questions_to_bank`。
 - **删除 / 发布有确认**：`delete_bank` / `delete_exam` 必须 `confirm:true`；发布前先问用户。
-- **图片题**：在线考试暂不支持图片；要保留图片用 XLSX 导出。
-- **凭据**：MCP token 只用于 LAN，等同完整控制权，别写进聊天记录或仓库。
 - **能力面 = MCP 工具面**：没暴露成 MCP 工具的动作，在 CLI 里也不可用；需要就先加工具。
 
 ## 仓库与反馈

@@ -1,4 +1,3 @@
-import { isCloudflare } from './platform'
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url'
 import ortMjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs?url'
 
@@ -8,8 +7,6 @@ type OcrService = {
 }
 
 let servicePromise: Promise<OcrService> | null = null
-
-const ORT_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.27.0/dist/'
 
 function tlog(msg: string) {
   console.log('[OCR]', msg)
@@ -31,27 +28,10 @@ async function createService(): Promise<OcrService> {
     import('onnxruntime-web'),
   ])
   tlog('OCR 模块加载完成')
-  ort.env.wasm.wasmPaths = isCloudflare()
-    ? ORT_CDN
-    : { wasm: new URL(ortWasmUrl, location.href).href, mjs: new URL(ortMjsUrl, location.href).href }
 
-  if (isCloudflare()) {
-    const service = await tryCreateService(ppu, ppu.V6_TINY_MODEL)
-    tlog('OCR 服务初始化完成 (CDN)')
-    return service
-  }
-
+  ort.env.wasm.wasmPaths = { wasm: new URL(ortWasmUrl, location.href).href, mjs: new URL(ortMjsUrl, location.href).href }
   const localModel = { detection: '/ocr/detection.onnx', recognition: '/ocr/recognition.onnx', charactersDictionary: '/ocr/dict.txt' }
-  try {
-    const service = await tryCreateService(ppu, localModel)
-    tlog('OCR 服务初始化完成 (local)')
-    return service
-  } catch (e) {
-    tlog(`本地模型加载失败，尝试 CDN: ${e instanceof Error ? e.message : String(e)}`)
-    const service = await tryCreateService(ppu, ppu.V6_TINY_MODEL)
-    tlog('OCR 服务初始化完成 (CDN fallback)')
-    return service
-  }
+  return tryCreateService(ppu, localModel)
 }
 
 export function preloadOcr(): Promise<void> {

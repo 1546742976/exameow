@@ -1,6 +1,6 @@
 import { useConfigStore } from '@/stores/config'
 import { usePracticeStore } from '@/stores/practice'
-import { isCloudflare, isMobileDevice, isTauri } from '@/utils/platform'
+import { isMobileDevice, isTauri } from '@/utils/platform'
 import { listMcpTools, registerMcpTool } from '../registry'
 
 export function registerAppTools(): void {
@@ -12,8 +12,6 @@ export function registerAppTools(): void {
       ? isMobileDevice()
         ? 'tauri-mobile'
         : 'tauri-desktop'
-      : isCloudflare()
-        ? 'cloudflare'
         : 'web'
     return {
       platform,

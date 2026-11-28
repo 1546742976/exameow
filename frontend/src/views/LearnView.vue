@@ -8,7 +8,7 @@ import { useLearnStore } from '@/stores/learn'
 import ChatBubble from '@/components/learn/ChatBubble.vue'
 import ChatComposer from '@/components/learn/ChatComposer.vue'
 import ScratchPad from '@/components/common/ScratchPad.vue'
-import { ArrowLeftIcon, ArrowPathIcon, ChevronLeftIcon, ChevronRightIcon, GlobeAltIcon, QueueListIcon, SparklesIcon } from '@heroicons/vue/24/outline'
+import { ArrowLeftIcon, ArrowPathIcon, ChevronLeftIcon, ChevronRightIcon, QueueListIcon, SparklesIcon } from '@heroicons/vue/24/outline'
 
 const router = useRouter()
 const i18n = useI18nStore()
@@ -24,8 +24,6 @@ const scratchKey = computed(() => {
   return `learn:${learn.bankId ?? 'none'}:${questionKey}`
 })
 const showLlmDialog = ref(false)
-const showSearchDialog = ref(false)
-const SEARCH_TIP_KEY = 'exameow-learn-search-tip-dismissed'
 
 const visibleMessages = computed(() => learn.messages.filter((m) => !m.hidden))
 const notConfigured = computed(() => !configStore.configured)
@@ -56,8 +54,6 @@ onMounted(async () => {
   }
   if (!configStore.configured) {
     showLlmDialog.value = true
-  } else if (!configStore.searchConfigured && !localStorage.getItem(SEARCH_TIP_KEY)) {
-    showSearchDialog.value = true
   }
   scrollToBottom()
 })
@@ -68,14 +64,6 @@ onUnmounted(() => {
 
 function handleSend(text: string) {
   void learn.send(text)
-}
-
-function toggleSearch() {
-  if (!configStore.searchConfigured) {
-    showSearchDialog.value = true
-    return
-  }
-  learn.webSearchEnabled = !learn.webSearchEnabled
 }
 
 function toggleThinking() {
@@ -120,20 +108,9 @@ function backToPractice() {
 
 function goConfig() {
   showLlmDialog.value = false
-  showSearchDialog.value = false
   router.push('/mine/config')
 }
 
-function goSearchConfig() {
-  showSearchDialog.value = false
-  localStorage.setItem(SEARCH_TIP_KEY, '1')
-  router.push({ path: '/mine/config', query: { section: 'search' } })
-}
-
-function dismissSearchTip() {
-  showSearchDialog.value = false
-  localStorage.setItem(SEARCH_TIP_KEY, '1')
-}
 </script>
 
 <template>
@@ -216,11 +193,9 @@ function dismissSearchTip() {
         :streaming="learn.streaming"
         :awaiting-answer="learn.awaitingAnswer"
         :disabled="notConfigured"
-        :search-enabled="learn.webSearchEnabled"
         :thinking-enabled="learn.deepThinkingEnabled"
         @send="handleSend"
         @stop="learn.stop()"
-        @toggle-search="toggleSearch"
         @toggle-thinking="toggleThinking"
         @open-scratch="scratchpad?.open()"
       />
@@ -251,35 +226,6 @@ function dismissSearchTip() {
       </div>
     </Transition>
 
-    <Transition name="scale">
-      <div
-        v-if="showSearchDialog"
-        class="scrim flex items-center justify-center p-4"
-        @click.self="dismissSearchTip"
-      >
-        <div class="card-elevated w-full max-w-sm p-6 text-center">
-          <div
-            class="w-12 h-12 rounded-2xl mx-auto mb-4 flex items-center justify-center"
-            :style="{ backgroundColor: 'rgb(var(--md-secondary-container))' }"
-          >
-            <GlobeAltIcon class="w-6 h-6" :style="{ color: 'rgb(var(--md-on-secondary-container))' }" />
-          </div>
-          <div class="text-title-md mb-2" :style="{ color: 'rgb(var(--md-on-surface))' }">
-            {{ i18n.t('learnSearchTipTitle') }}
-          </div>
-          <p class="text-body-sm mb-5" :style="{ color: 'rgb(var(--md-on-surface-variant))' }">
-            {{ i18n.t('learnSearchTipDesc') }}
-          </p>
-          <div class="flex gap-3">
-            <button class="btn-outlined flex-1" @click="dismissSearchTip">
-              {{ i18n.t('learnSearchTipDismiss') }}
-            </button>
-            <button class="btn-filled flex-1" @click="goSearchConfig">
-              {{ i18n.t('learnSearchTipCta') }}
-            </button>
-          </div>
-        </div>
-      </div>
-    </Transition>
+
   </div>
 </template>

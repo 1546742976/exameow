@@ -12,10 +12,7 @@ import {
   ArrowDownTrayIcon,
   ExclamationTriangleIcon,
   CheckCircleIcon,
-  ShareIcon,
 } from '@heroicons/vue/24/outline'
-import { isAndroid } from '@/utils/platform'
-import { supportsLocalMedia } from '@/utils/capabilities'
 import { TEMPLATE_COPY } from '@/utils/templateSchema'
 
 const props = defineProps<{
@@ -109,14 +106,6 @@ const formatDate = (ts: number): string => {
   return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`
 }
 
-const typeCounts = (bank: QuestionBank) => {
-  const counts: Record<string, number> = {}
-  for (const q of bank.questions) {
-    counts[q.type] = (counts[q.type] || 0) + 1
-  }
-  return counts
-}
-
 async function handleDownloadTemplate() {
   templateExportSuccess.value = ''
   templateExportError.value = ''
@@ -127,7 +116,6 @@ async function handleDownloadTemplate() {
     const XLSX = await import('xlsx')
     const copy = TEMPLATE_COPY[i18n.locale] ?? TEMPLATE_COPY.en
     const h = copy.headers
-    const includeMedia = supportsLocalMedia()
     const baseHeaders = [
       h.stem,
       h.type,
@@ -138,9 +126,7 @@ async function handleDownloadTemplate() {
       h.chapter,
       h.difficulty,
     ]
-    const headerRow = includeMedia
-      ? [...baseHeaders, h.stemImage, ...h.optionImages]
-      : baseHeaders
+    const headerRow = [...baseHeaders, h.stemImage, ...h.optionImages]
     const baseData = [
       copy.sample.stem,
       copy.sample.typeValue,
@@ -158,7 +144,7 @@ async function handleDownloadTemplate() {
       copy.sample.chapter,
       '',
     ]
-    const dataRow = includeMedia ? [...baseData, ...Array(9).fill('')] : baseData
+    const dataRow = [...baseData, ...Array(9).fill('')]
     const ws = XLSX.utils.aoa_to_sheet([headerRow, dataRow])
     ws['!cols'] = headerRow.map((_, index) => ({
       wch: index === 0 ? 42 : index >= 15 ? 18 : 14,
@@ -217,15 +203,6 @@ async function handleDownloadTemplate() {
   }
 }
 
-async function handleShareTemplate() {
-  try {
-    const { shareFile } = await import('@choochmeque/tauri-plugin-sharekit-api')
-    await shareFile('file://' + templateExportFilePath.value!, {
-      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      title: templateExportFilePath.value!.split('/').pop() || 'exameow_template.xlsx',
-    })
-  } catch (_e) {}
-}
 
 const hasExportMessage = computed(() => templateExportSuccess.value || templateExportError.value)
 </script>
@@ -259,13 +236,7 @@ const hasExportMessage = computed(() => templateExportSuccess.value || templateE
         <CheckCircleIcon v-if="templateExportSuccess" class="w-5 h-5 shrink-0" />
         <ExclamationTriangleIcon v-else class="w-5 h-5 shrink-0" />
         <span class="flex-1 min-w-0">{{ templateExportSuccess || templateExportError }}</span>
-        <button
-          v-if="templateExportFilePath && isAndroid()"
-          class="btn-tonal !h-7 !px-3 !text-xs shrink-0"
-          @click="handleShareTemplate"
-        >
-          <ShareIcon class="w-3.5 h-3.5" /> {{ i18n.t('previewExportShare') }}
-        </button>
+
       </div>
     </Transition>
 

@@ -1,11 +1,8 @@
-import type { AIConfig, AIRequestOptions, AnswerResult, ChatMessage, ChatToolOptions, ExamParams, ExplainParams, ExplainResult, FetchResponse, JudgeParams, JudgeResult, ModelInfo, Question, SearchConfig, WebSearchResponse } from '@exameow/shared'
+import type { AIConfig, AnswerResult, ChatMessage, ExamParams, ExplainParams, ExplainResult, JudgeParams, JudgeResult, ModelInfo, Question } from '@exameow/shared'
 import { resolveAIOptions } from '@exameow/shared'
 import { consumeChatSse, type ChatStreamHandlers } from '@/utils/chatStream'
-import { fetchApiKeyOf, searchApiKeyOf } from '@/utils/searchConfig'
 import { EXPORT_LABELS, exportHeaderRow, exportRow } from '@/utils/exportLabels'
 import type { Locale } from '@/i18n/locales'
-
-const BASE_URL = import.meta.env.VITE_API_URL || ''
 
 export interface GenerateResult {
   questions: Question[]
@@ -18,8 +15,19 @@ export interface ServerConfigInfo {
 }
 
 export const httpApi = {
+  async importDocumentQuestions(text: string, config: AIConfig, signal: AbortSignal): Promise<Question[]> {
+    const res = await fetch('/api/import/document', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, endpoint: config.endpoint, api_key: config.api_key, model: config.model }),
+      signal,
+    })
+    if (!res.ok) throw new Error(await res.text())
+    return (await res.json() as GenerateResult).questions
+  },
+
   async getModels(endpoint: string, apiKey: string): Promise<ModelInfo[]> {
-    const url = `${BASE_URL}/api/models?endpoint=${encodeURIComponent(endpoint)}&api_key=${encodeURIComponent(apiKey)}`
+    const url = `/api/models?endpoint=${encodeURIComponent(endpoint)}&api_key=${encodeURIComponent(apiKey)}`
     const res = await fetch(url)
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`)
     return res.json()
@@ -39,7 +47,7 @@ export const httpApi = {
     formData.append('model', config.model)
     formData.append('options', JSON.stringify(resolveAIOptions(config)))
 
-    const res = await fetch(`${BASE_URL}/api/generate`, {
+    const res = await fetch(`/api/generate`, {
       method: 'POST',
       body: formData,
       signal,
@@ -60,7 +68,7 @@ export const httpApi = {
   },
 
   async exportXlsx(questions: Question[], filename: string = 'exameow_questions.xlsx', locale: Locale = 'zh'): Promise<void> {
-    const res = await fetch(`${BASE_URL}/api/export/xlsx`, {
+    const res = await fetch(`/api/export/xlsx`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ questions, locale }),
@@ -81,7 +89,7 @@ export const httpApi = {
     config: AIConfig,
     signal?: AbortSignal,
   ): Promise<AnswerResult> {
-    const res = await fetch(`${BASE_URL}/api/answer`, {
+    const res = await fetch(`/api/answer`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -104,7 +112,7 @@ export const httpApi = {
     config: AIConfig,
     signal?: AbortSignal,
   ): Promise<JudgeResult> {
-    const res = await fetch(`${BASE_URL}/api/judge`, {
+    const res = await fetch(`/api/judge`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -130,7 +138,7 @@ export const httpApi = {
     config: AIConfig,
     signal?: AbortSignal,
   ): Promise<ExplainResult> {
-    const res = await fetch(`${BASE_URL}/api/explain`, {
+    const res = await fetch(`/api/explain`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -142,46 +150,6 @@ export const httpApi = {
         api_key: config.api_key,
         model: config.model,
         options: resolveAIOptions(config),
-        search_results: params.search_results ?? [],
-      }),
-      signal,
-    })
-    if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`)
-    return res.json()
-  },
-
-  async webSearch(config: SearchConfig, query: string, signal?: AbortSignal): Promise<WebSearchResponse> {
-    const res = await fetch(`${BASE_URL}/api/search`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        provider: config.provider,
-        api_key: searchApiKeyOf(config),
-        query,
-        max_results: config.max_results,
-      }),
-      signal,
-    })
-    if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`)
-    return res.json()
-  },
-
-  async fetchPages(
-    config: SearchConfig,
-    urls: string[],
-    mode: 'extract' | 'crawl',
-    signal?: AbortSignal,
-  ): Promise<FetchResponse> {
-    const res = await fetch(`${BASE_URL}/api/fetch`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        provider: config.fetch_provider,
-        api_key: fetchApiKeyOf(config),
-        urls,
-        mode,
-        max_chars: config.max_content_chars,
-        limit: config.crawl_limit,
       }),
       signal,
     })
@@ -194,11 +162,10 @@ export const httpApi = {
     config: AIConfig,
     handlers: ChatStreamHandlers,
     signal?: AbortSignal,
-    toolOptions?: ChatToolOptions | null,
   ): Promise<void> {
     let res: Response
     try {
-      res = await fetch(`${BASE_URL}/api/chat`, {
+      res = await fetch(`/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -207,7 +174,6 @@ export const httpApi = {
           api_key: config.api_key,
           model: config.model,
           options: resolveAIOptions(config),
-          ...(toolOptions ? { tools: toolOptions.names, tool_config: toolOptions.config } : {}),
         }),
         signal,
       })
@@ -228,7 +194,7 @@ export const httpApi = {
   },
 
   async saveConfig(config: AIConfig): Promise<void> {
-    const res = await fetch(`${BASE_URL}/api/config/save`, {
+    const res = await fetch(`/api/config/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(config),
@@ -240,7 +206,7 @@ export const httpApi = {
 
   async loadConfig(): Promise<AIConfig | null> {
     try {
-      const res = await fetch(`${BASE_URL}/api/config/load`)
+      const res = await fetch(`/api/config/load`)
       if (res.ok) {
         const data = await res.json()
         return data
@@ -252,7 +218,7 @@ export const httpApi = {
 
   async getServerInfo(): Promise<ServerConfigInfo | null> {
     try {
-      const res = await fetch(`${BASE_URL}/api/config/server`)
+      const res = await fetch(`/api/config/server`)
       if (res.ok) return await res.json()
     } catch {}
     return null

@@ -149,7 +149,7 @@ function handleSelfCheck(correct: boolean) {
   emit('selfCheck', correct)
 }
 
-function getOptionStyle(opt: string, idx: number) {
+function getOptionStyle(opt: string) {
   if (showFlashcardPreview.value) {
     const isCorrect = correctAnswerSet.value.has(opt)
     if (isCorrect) {
@@ -316,7 +316,7 @@ function getBadgeStyle(opt: string) {
           :key="opt.value"
           class="w-full text-left p-3.5 rounded-[20px] border transition-all duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] flex items-center gap-3.5 cursor-pointer active:scale-[0.98] shadow-xs"
           :disabled="!interactive"
-          :style="getOptionStyle(opt.value, 0)"
+          :style="getOptionStyle(opt.value)"
           @click="selectOption(opt.value)"
         >
           <div
@@ -347,7 +347,7 @@ function getBadgeStyle(opt: string) {
           :key="idx"
           class="w-full text-left p-3.5 rounded-[20px] border transition-all duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] flex items-center gap-3.5 cursor-pointer active:scale-[0.98] shadow-xs"
           :disabled="!interactive"
-          :style="getOptionStyle(optionLabels[idx]!, idx)"
+          :style="getOptionStyle(optionLabels[idx]!)"
           @click="selectOption(optionLabels[idx]!)"
         >
           <div

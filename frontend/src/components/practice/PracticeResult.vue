@@ -45,16 +45,6 @@ const wrongCount = computed(() => {
   return wrongQuestions.value.length
 })
 
-const typeLabel = (type: string): string => {
-  const labels: Record<string, string> = {
-    single_choice: i18n.t('typeSingle'),
-    multi_choice: i18n.t('typeMulti'),
-    true_false: i18n.t('typeTrueFalse'),
-    fill_blank: i18n.t('typeFillBlank'),
-    short_answer: i18n.t('typeShortAnswer'),
-  }
-  return labels[type] ?? type
-}
 </script>
 
 <template>

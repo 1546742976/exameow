@@ -11,8 +11,6 @@ const ROUTES = new Set([
   '/mine',
   '/mine/config',
   '/mine/settings',
-  '/mine/published',
-  '/mine/joined',
   '/mine/records',
 ])
 

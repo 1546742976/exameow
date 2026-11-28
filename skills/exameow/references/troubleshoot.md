@@ -20,7 +20,7 @@
 ### `app_suspended`
 
 窗口被最小化、隐藏、切到别的桌面，或手机后台挂起。把 Exameow 带到前台，重试一次。
-Stateless 工具（出题 / 解析 / 判分 / 搜索）不受影响。
+Stateless 工具（出题 / 解析 / 判分）不受影响。
 
 ### 401 `unauthorized`
 
@@ -44,7 +44,6 @@ Stateless 工具（出题 / 解析 / 判分 / 搜索）不受影响。
 ### 工具超时
 
 - `generate_exam` 是同步的：降低 `count`、缩短材料、分批。
-- `fetch_page` 目标站点慢：加 `max_chars` 限制或换来源。
 - MCP 客户端自身的 tool timeout 可能比 App 短；小步调用。
 
 ### 中文 / 乱码

@@ -1,16 +1,10 @@
 use crate::error::CoreError;
-use super::chat::{ChatMessage, FunctionCall, ToolCall, ToolDefinition};
+use super::chat::ChatMessage;
 use super::models::{ModelInfo, ModelsResponse};
 use super::options::AIRequestOptions;
 use futures_util::{Stream, StreamExt};
-use reqwest::header::{AUTHORIZATION, CONTENT_TYPE};
+use reqwest::header::CONTENT_TYPE;
 use std::pin::Pin;
-
-#[derive(Debug, Clone)]
-pub enum ChatStreamChunk {
-    Text(String),
-    ToolCalls(Vec<ToolCall>),
-}
 
 /// AI 请求超时(秒),默认 600s 以兼容响应较慢的自托管网关/大文档生成;
 /// 可通过环境变量 AI_TIMEOUT_SECS 覆盖。请求级 options.timeout_seconds 优先。
@@ -22,7 +16,7 @@ fn ai_timeout_secs() -> u64 {
 }
 
 pub struct AIClient {
-    client: reqwest::Client,
+    client: Result<reqwest::Client, reqwest::Error>,
     endpoint: String,
     api_key: String,
     options: Option<AIRequestOptions>,
@@ -36,16 +30,52 @@ impl AIClient {
             .ends_with("/chat/completions")
             .then(|| &trimmed[..trimmed.len() - "/chat/completions".len()])
             .unwrap_or(trimmed);
-        let endpoint = stripped.trim_end_matches('/').to_string();
+        let endpoint = stripped.trim_end_matches('/');
+        let endpoint = match reqwest::Url::parse(endpoint) {
+            Ok(mut url) if url.host_str() == Some("localhost") => {
+                url.set_host(Some("127.0.0.1")).expect("valid IPv4 host");
+                url.as_str().trim_end_matches('/').to_owned()
+            }
+            _ => endpoint.to_owned(),
+        };
         let client = reqwest::Client::builder()
             .no_proxy()
-            .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
+            .redirect(reqwest::redirect::Policy::none())
+            .build();
         Self {
             client,
             endpoint,
             api_key: api_key.to_string(),
             options: None,
+        }
+    }
+
+    pub fn is_local(&self) -> bool {
+        let Ok(url) = reqwest::Url::parse(&self.endpoint) else { return false; };
+        let loopback = match url.host() {
+            Some(_) => url.host_str().is_some_and(|host| {
+                host.trim_matches(['[', ']']).parse::<std::net::IpAddr>()
+                    .is_ok_and(|ip| ip.is_loopback())
+            }),
+            _ => false,
+        };
+        loopback && matches!(url.scheme(), "http" | "https")
+            && url.username().is_empty() && url.password().is_none()
+            && url.query().is_none() && url.fragment().is_none()
+    }
+
+    fn local_client(&self) -> Result<&reqwest::Client, CoreError> {
+        if !self.is_local() {
+            return Err(CoreError::AI("Only local AI endpoints on loopback are allowed".into()));
+        }
+        self.client.as_ref().map_err(|e| CoreError::AI(e.to_string()))
+    }
+
+    fn authenticate(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        if self.api_key.is_empty() {
+            request
+        } else {
+            request.bearer_auth(&self.api_key)
         }
     }
 
@@ -59,10 +89,7 @@ impl AIClient {
 
     pub async fn fetch_models(&self) -> Result<Vec<ModelInfo>, CoreError> {
         let url = format!("{}/models", self.endpoint);
-        let response = self
-            .client
-            .get(&url)
-            .header(AUTHORIZATION, format!("Bearer {}", self.api_key))
+        let response = self.authenticate(self.local_client()?.get(&url))
             .timeout(std::time::Duration::from_secs(15))
             .send()
             .await?;
@@ -116,44 +143,6 @@ impl AIClient {
         self.post_chat(body).await
     }
 
-    pub async fn chat_with_image(
-        &self,
-        system_prompt: &str,
-        user_text: &str,
-        image_data_url: &str,
-        model: &str,
-    ) -> Result<String, CoreError> {
-        let body = serde_json::json!({
-            "model": model,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": [
-                    {"type": "text", "text": user_text},
-                    {"type": "image_url", "image_url": {"url": image_data_url}}
-                ]}
-            ],
-            "temperature": 0.2,
-            "max_tokens": 16384,
-        });
-        self.post_chat(body).await
-    }
-
-    /// Multi-turn chat completion from a full messages array, reusing the
-    /// existing non-streaming retry / option pipeline.
-    pub async fn chat_messages(
-        &self,
-        messages: &[ChatMessage],
-        model: &str,
-    ) -> Result<String, CoreError> {
-        let body = serde_json::json!({
-            "model": model,
-            "messages": messages,
-            "temperature": 0.7,
-            "max_tokens": 16384,
-        });
-        self.post_chat(body).await
-    }
-
     /// Streaming chat completion. Returns a stream of *text deltas* already
     /// parsed out of the OpenAI-compatible SSE body. Errors before the first
     /// byte surface as `Err`; in-stream failures surface as a stream item.
@@ -162,33 +151,6 @@ impl AIClient {
         messages: Vec<ChatMessage>,
         model: &str,
     ) -> Result<Pin<Box<dyn Stream<Item = Result<String, CoreError>> + Send>>, CoreError> {
-        let mut stream = self
-            .chat_messages_stream_with_tools(messages, model, Vec::new())
-            .await?;
-        let text = async_stream::try_stream! {
-            while let Some(item) = stream.next().await {
-                match item? {
-                    ChatStreamChunk::Text(text) => {
-                        if !text.is_empty() {
-                            yield text;
-                        }
-                    }
-                    ChatStreamChunk::ToolCalls(_) => {}
-                }
-            }
-        };
-        Ok(Box::pin(text))
-    }
-
-    /// Streaming chat completion with OpenAI-compatible tool definitions.
-    /// Text deltas are yielded as they arrive; a completed `ToolCalls` chunk is
-    /// yielded once the provider finishes the round.
-    pub async fn chat_messages_stream_with_tools(
-        &self,
-        messages: Vec<ChatMessage>,
-        model: &str,
-        tools: Vec<ToolDefinition>,
-    ) -> Result<Pin<Box<dyn Stream<Item = Result<ChatStreamChunk, CoreError>> + Send>>, CoreError> {
         let mut body = serde_json::json!({
             "model": model,
             "messages": messages,
@@ -196,10 +158,6 @@ impl AIClient {
             "max_tokens": 16384,
             "stream": true,
         });
-        if !tools.is_empty() {
-            body["tools"] = serde_json::to_value(&tools)?;
-            body["tool_choice"] = serde_json::json!("auto");
-        }
         if let Some(options) = self.options.as_ref() {
             options.apply(&mut body);
         }
@@ -210,10 +168,7 @@ impl AIClient {
             .unwrap_or_else(ai_timeout_secs);
 
         let url = format!("{}/chat/completions", self.endpoint);
-        let response = self
-            .client
-            .post(&url)
-            .header(AUTHORIZATION, format!("Bearer {}", self.api_key))
+        let response = self.authenticate(self.local_client()?.post(&url))
             .header(CONTENT_TYPE, "application/json")
             .json(&body)
             .timeout(std::time::Duration::from_secs(timeout))
@@ -228,70 +183,27 @@ impl AIClient {
 
         let mut byte_stream = response.bytes_stream();
         let stream = async_stream::try_stream! {
-            let mut buffer = String::new();
-            let mut tool_calls: std::collections::BTreeMap<u64, ToolCall> =
-                std::collections::BTreeMap::new();
+            let mut buffer = Vec::new();
             while let Some(chunk) = byte_stream.next().await {
-                let chunk = chunk?;
-                buffer.push_str(&String::from_utf8_lossy(&chunk));
-                loop {
-                    let Some(pos) = buffer.find('\n') else { break };
-                    let line = buffer[..pos].trim_end_matches('\r').to_string();
-                    buffer.drain(..=pos);
-                    let Some(data) = line.strip_prefix("data:") else { continue };
-                    let data = data.trim();
-                    if data.is_empty() {
+                buffer.extend_from_slice(&chunk?);
+                while let Some(pos) = buffer.iter().position(|byte| *byte == b'\n') {
+                    let line = String::from_utf8_lossy(&buffer[..pos]);
+                    let Some(data) = line.strip_prefix("data:") else {
+                        buffer.drain(..=pos);
                         continue;
-                    }
+                    };
+                    let data = data.trim();
                     if data == "[DONE]" {
-                        let completed = std::mem::take(&mut tool_calls);
-                        if !completed.is_empty() {
-                            yield ChatStreamChunk::ToolCalls(completed.into_values().collect());
-                        }
                         return;
                     }
-                    let Ok(value) = serde_json::from_str::<serde_json::Value>(data) else { continue };
-                    if let Some(text) = value["choices"][0]["delta"]["content"].as_str() {
-                        if !text.is_empty() {
-                            yield ChatStreamChunk::Text(text.to_string());
-                        }
-                    }
-                    if let Some(calls) = value["choices"][0]["delta"]["tool_calls"].as_array() {
-                        for call in calls {
-                            let index = call["index"].as_u64().unwrap_or(0);
-                            let entry = tool_calls.entry(index).or_insert_with(|| ToolCall {
-                                id: String::new(),
-                                kind: "function".to_string(),
-                                function: FunctionCall {
-                                    name: String::new(),
-                                    arguments: String::new(),
-                                },
-                            });
-                            if let Some(id) = call["id"].as_str() {
-                                if !id.is_empty() {
-                                    entry.id = id.to_string();
-                                }
-                            }
-                            if let Some(kind) = call["type"].as_str() {
-                                if !kind.is_empty() {
-                                    entry.kind = kind.to_string();
-                                }
-                            }
-                            if let Some(name) = call["function"]["name"].as_str() {
-                                if !name.is_empty() {
-                                    entry.function.name = name.to_string();
-                                }
-                            }
-                            if let Some(args) = call["function"]["arguments"].as_str() {
-                                entry.function.arguments.push_str(args);
-                            }
-                        }
+                    let delta = serde_json::from_str::<serde_json::Value>(data)
+                        .ok()
+                        .and_then(|value| value["choices"][0]["delta"]["content"].as_str().map(str::to_owned));
+                    buffer.drain(..=pos);
+                    if let Some(text) = delta.filter(|text| !text.is_empty()) {
+                        yield text;
                     }
                 }
-            }
-            let completed = std::mem::take(&mut tool_calls);
-            if !completed.is_empty() {
-                yield ChatStreamChunk::ToolCalls(completed.into_values().collect());
             }
         };
 
@@ -337,10 +249,8 @@ impl AIClient {
         }
 
         let url = format!("{}/chat/completions", self.endpoint);
-        let response = self
-            .client
-            .post(&url)
-            .header(AUTHORIZATION, format!("Bearer {}", self.api_key))
+        let client = self.local_client().map_err(|error| (error, false))?;
+        let response = self.authenticate(client.post(&url))
             .header(CONTENT_TYPE, "application/json")
             .json(body)
             .timeout(std::time::Duration::from_secs(timeout_secs))

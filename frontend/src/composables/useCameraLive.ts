@@ -1,4 +1,4 @@
-import { useCameraLiveStore, type MatchResult } from '@/stores/cameraLive'
+import { useCameraLiveStore } from '@/stores/cameraLive'
 import { recognizeImage, preloadOcr } from '@/utils/ocr'
 import { searchQuestions, decideScanResult } from '@/utils/questionSearch'
 import { getSearchSettings } from '@/composables/useSearchSettings'

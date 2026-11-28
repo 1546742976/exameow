@@ -1,3 +1,5 @@
+mod document;
+pub use document::extract_document_questions;
 mod answer;
 mod explain;
 mod judge;

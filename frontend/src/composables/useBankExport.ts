@@ -4,7 +4,7 @@ import { buildWordFiles } from '@/utils/wordExport'
 import type { QuestionBank, Question } from '@exameow/shared'
 import { buildXlsx, type XlsxMedia } from '@/utils/xlsxWriter'
 import { getImage } from '@/utils/mediaStore'
-import { countQuestionImages, supportsLocalMedia } from '@/utils/capabilities'
+import { countQuestionImages } from '@/utils/capabilities'
 import { useI18nStore } from '@/stores/i18n'
 import type { Locale } from '@/i18n/locales'
 import { TEMPLATE_COPY } from '@/utils/templateSchema'
@@ -174,7 +174,7 @@ export async function exportBank(bank: QuestionBank, format: BankExportFormat): 
   const imageCount = countQuestionImages(bank.questions)
 
   try {
-    if (format === 'xlsx' && supportsLocalMedia()) {
+    if (format === 'xlsx') {
       const media = imageCount > 0 ? await loadBankMedia(bank.questions) : new Map<string, XlsxMedia>()
       const built = buildXlsx(bank.questions, {
         media,

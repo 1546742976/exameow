@@ -1,5 +1,5 @@
 import type { Question, QuestionMedia } from '@exameow/shared'
-import { Difficulty, QuestionType as QT } from '@exameow/shared'
+import { QuestionType as QT } from '@exameow/shared'
 import * as XLSX from 'xlsx'
 import { extractXlsxImages, groupImagesByRow, type XlsxImageEntry } from '@/utils/xlsxMediaParser'
 import {

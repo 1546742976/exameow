@@ -1,7 +1,6 @@
 import { Difficulty, QuestionType } from '@exameow/shared'
 import type { Question } from '@exameow/shared'
 import { generateCsvContent as generateHttpCsvContent } from './http'
-import { generateCsvContent as generateCfCsvContent } from './cf'
 
 function assertEqual<T>(actual: T, expected: T, message: string): void {
   if (actual !== expected) throw new Error(`${message}: expected ${String(expected)}, got ${String(actual)}`)
@@ -24,7 +23,6 @@ const questions: Question[] = [
 
 for (const [name, generate] of [
   ['HTTP', generateHttpCsvContent],
-  ['Cloudflare', generateCfCsvContent],
 ] as const) {
   // 默认中文
   const header = csvRow(generate(questions), 0)
